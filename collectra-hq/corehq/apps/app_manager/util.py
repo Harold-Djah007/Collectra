@@ -152,6 +152,10 @@ def generate_xmlns():
 
 
 def save_xform(app, form, xml, case_mapping_diff=None):
+    from corehq.apps.app_manager.form_pages import missing_question_paths
+    missing = missing_question_paths(xml)
+    if missing:
+        raise XFormException('Questions reference missing data fields: ' + ', '.join(missing))
 
     def change_xmlns(xform, old_xmlns, new_xmlns):
         data = xform.data_node.render().decode('utf-8')
