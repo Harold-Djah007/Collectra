@@ -83,6 +83,8 @@ FROM runtime-base AS runtime
 COPY --from=builder /usr/local/ /usr/local/
 COPY --from=builder --chown=cchq:cchq /vendor/ /vendor/
 COPY --from=builder --chown=cchq:cchq /sharedfiles/ /sharedfiles/
+RUN test -r /vendor/node_modules/bootstrap/less/responsive-utilities.less \
+    && ln -s /vendor/node_modules /node_modules
 WORKDIR /vendor
 ENV UV_NO_SYNC=1 \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome
