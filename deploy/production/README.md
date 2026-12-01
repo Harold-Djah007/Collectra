@@ -8,6 +8,14 @@ Formplayer, Celery, and Pillowtop remain private.
 Formplayer and MinIO are pinned by image digest so a later upstream `latest` image cannot silently
 change the field stack. Update either digest only through a tested release-candidate change.
 
+If the pinned MinIO image is unavailable upstream, load an independently verified
+copy with `docker load` and set `COLLECTRA_MINIO_IMAGE=collectra-minio:verified`
+in `.env`. Before starting it, confirm `docker image inspect collectra-minio:verified
+--format '{{.Id}}'` reports
+`sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e`.
+The local tag must exist on every replacement host; the override does not download
+or verify an archive automatically.
+
 This is a planning baseline; capacity for 50 mobile workers must be demonstrated
 with representative sync, reporting, and import workloads. It is a
 single-host deployment, not a high-availability cluster. Use provider snapshots,

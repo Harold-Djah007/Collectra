@@ -46,6 +46,37 @@ def make_blob_export(filename):
 
 class BlobImportTests(SimpleTestCase):
 
+    def test_uploads_are_seekable_and_directories_are_skipped(self):
+        copied = {}
+        handles = []
+
+        class SeekingBlobDB:
+            def copy_blob(self, content, key):
+                handles.append(content)
+                content.seek(0, 2)
+                size = content.tell()
+                content.seek(0)
+                payload = content.read()
+                assert len(payload) == size
+                assert key not in copied
+                copied[key] = payload
+
+        with NamedTemporaryFile() as archive_file:
+            with tarfile.open(archive_file.name, 'w:gz') as archive:
+                directory = tarfile.TarInfo('folder')
+                directory.type = tarfile.DIRTYPE
+                archive.addfile(directory)
+                for name, payload in [('folder/small', b'spam'), ('folder/empty', b'')]:
+                    member = tarfile.TarInfo(name)
+                    member.size = len(payload)
+                    archive.addfile(member, BytesIO(payload))
+            with patch('corehq.blobs.management.commands.run_blob_import.get_blob_db',
+                       return_value=SeekingBlobDB()):
+                import_blobs_from_tgz(archive_file.name)
+
+        assert copied == {'folder/small': b'spam', 'folder/empty': b''}
+        assert all(handle.closed for handle in handles)
+
     def test_all_blob_bytes_are_copied_once(self):
         copied = {}
 

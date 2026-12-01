@@ -1,4 +1,6 @@
+import shutil
 import tarfile
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
@@ -57,5 +59,10 @@ def worker(filename, length, worker_number):
         prefix = f"Worker {worker_number}"
         for tarinfo in with_progress_bar(iterable, length, prefix=prefix, oneline=False):
             key = tarinfo.name
-            fileobj = tgzfile.extractfile(tarinfo)
-            blob_db.copy_blob(fileobj, key)
+            if not tarinfo.isfile():
+                continue
+            with tgzfile.extractfile(tarinfo) as fileobj:
+                with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode='w+b') as upload_file:
+                    shutil.copyfileobj(fileobj, upload_file)
+                    upload_file.seek(0)
+                    blob_db.copy_blob(upload_file, key)

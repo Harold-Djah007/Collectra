@@ -67,6 +67,10 @@ install -d -m 0700 "${COLLECTRA_BACKUP_DIR}"
 echo "Building Collectra HQ..."
 docker compose build web
 
+echo "Preparing shared runtime directories..."
+docker compose run --rm --no-deps --user root --entrypoint /bin/sh web -c \
+    'mkdir -p /sharedfiles/log /sharedfiles/restore /sharedfiles/temp && chown cchq:cchq /sharedfiles/log /sharedfiles/restore /sharedfiles/temp'
+
 echo "Starting persistent backing services..."
 docker compose up -d --wait \
     postgres couch redis elasticsearch6 zookeeper kafka minio
