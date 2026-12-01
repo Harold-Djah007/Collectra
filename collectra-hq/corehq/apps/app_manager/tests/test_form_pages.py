@@ -66,6 +66,23 @@ def test_save_refuses_missing_nodes_before_mutating_form():
     assert 'source' not in target.__dict__
 
 
+@pytest.mark.parametrize(('existing_page_size', 'expected_page_size'), [(None, 4), (3, 3)])
+def test_save_keeps_mobile_page_wrappers_out_of_editable_source(existing_page_size, expected_page_size):
+    from corehq.apps.app_manager.util import save_xform
+
+    source = form('<group appearance="field-list"><input ref="/data/a"/></group>')
+    target = Mock(collectra_page_size=existing_page_size)
+    target.is_registration_form.return_value = False
+    app = Mock(domain='test')
+    app.get_xmlns_map.return_value = {}
+
+    saved = save_xform(app, target, source)
+
+    assert saved == unwrap_presentation_pages(source)
+    assert target.source == saved.decode()
+    assert target.collectra_page_size == expected_page_size
+
+
 def test_other_uses_actual_choice_value_and_keeps_data_paths():
     source = form(choice() + '<input ref="/data/a"/>')
     revised, report = upgrade_form_pages(source)

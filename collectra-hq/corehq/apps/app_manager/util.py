@@ -152,7 +152,7 @@ def generate_xmlns():
 
 
 def save_xform(app, form, xml, case_mapping_diff=None):
-    from corehq.apps.app_manager.form_pages import missing_question_paths
+    from corehq.apps.app_manager.form_pages import missing_question_paths, unwrap_presentation_pages
     missing = missing_question_paths(xml)
     if missing:
         raise XFormException('Questions reference missing data fields: ' + ', '.join(missing))
@@ -169,6 +169,13 @@ def save_xform(app, form, xml, case_mapping_diff=None):
     except XFormException:
         pass
     else:
+        editable_xml = unwrap_presentation_pages(xml)
+        if editable_xml != xml:
+            xml = editable_xml
+            xform = XForm(xml, domain=app.domain)
+            if form.collectra_page_size not in (3, 4):
+                form.collectra_page_size = 4
+
         if case_mapping_diff:
             from .form_action_diff import merge_case_mappings
             merge_case_mappings(case_mapping_diff, form.actions)
