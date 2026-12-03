@@ -26,6 +26,9 @@ SERVER_ENVIRONMENT = "production"
 # Collectra is a self-hosted installation. HQ's enterprise mode uses the
 # bundled Enterprise plan for every local project instead of SaaS billing.
 ENTERPRISE_MODE = True
+COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION = (
+    os.environ.get('COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', '1') == '1'
+)
 SECRET_KEY = required("DJANGO_SECRET_KEY")
 BASE_ADDRESS = COLLECTRA_HOST
 DEFAULT_PROTOCOL = "https"

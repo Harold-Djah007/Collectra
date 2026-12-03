@@ -111,6 +111,13 @@ XFORM_MAPPING = {
                         "appVersion": {
                             "type": "keyword"
                         },
+                        "collectra_location_id": {"type": "keyword"},
+                        "collectra_location_name": {"type": "keyword"},
+                        "collectra_location_site_code": {"type": "keyword"},
+                        "collectra_location_path": {"type": "keyword"},
+                        "collectra_location_status": {"type": "keyword"},
+                        "collectra_location_synced_at": {"type": "keyword"},
+                        "collectra_location_schema_version": {"type": "keyword"},
                         "app_build_version": {
                             "type": "keyword"
                         },
