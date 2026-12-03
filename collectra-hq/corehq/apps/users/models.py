@@ -1222,6 +1222,10 @@ class CouchUser(Document, DjangoUserMixin, IsMemberOfMixin, EulaMixin):
             session_data['commcare_location_ids'] = user_location_data(self.get_location_ids(domain))
             session_data['commcare_primary_case_sharing_id'] = location_id
 
+        if getattr(settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False):
+            from corehq.apps.locations.submission import get_location_session_snapshot
+            session_data.update(get_location_session_snapshot(self, domain))
+
         return session_data
 
     def get_owner_ids(self, domain):

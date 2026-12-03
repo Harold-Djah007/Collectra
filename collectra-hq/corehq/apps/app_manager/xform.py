@@ -6,6 +6,7 @@ import re
 from collections import OrderedDict, defaultdict
 from functools import wraps
 
+from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from lxml import etree as ET
@@ -1705,6 +1706,17 @@ class XForm(WrappedNode):
             meta.append(ET.Element(tag.format(**namespaces), nsmap=nsmap))
 
         case_parent.append(meta)
+
+        if getattr(settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False):
+            from corehq.apps.locations.submission import LOCATION_SNAPSHOT_FIELDS
+            for field in LOCATION_SNAPSHOT_FIELDS:
+                meta.append(ET.Element(namespaces['cc'] + field, nsmap=nsmap))
+                # Set once at form initialization, not on save/revalidation/upload.
+                session_path = "instance('commcaresession')/session/user/data/" + field
+                self.add_setvalue(
+                    ref='meta/' + field,
+                    value=f"if(count({session_path}) = 1, {session_path}, '')",
+                )
 
         self.add_setvalue(
             ref="meta/deviceID",

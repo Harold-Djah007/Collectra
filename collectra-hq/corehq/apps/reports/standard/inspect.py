@@ -1,3 +1,5 @@
+from django.conf import settings
+from django.utils.html import conditional_escape
 from django.utils.translation import get_language
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_noop
@@ -11,6 +13,7 @@ from corehq.apps.locations.permissions import location_safe
 from corehq.apps.reports.datatables import DataTablesColumn, DataTablesHeader
 from corehq.apps.reports.display import FormDisplay
 from corehq.apps.reports.filters.forms import FormsByApplicationFilter
+from corehq.apps.reports.filters.submission_location import RecordedLocationFilter, recorded_location_filter
 from corehq.apps.reports.filters.users import \
     SubmittedByExpandedMobileWorkerFilter as EMWF
 from corehq.apps.reports.generic import ElasticProjectInspectionReport
@@ -98,6 +101,14 @@ class SubmitHistoryMixin(ElasticProjectInspectionReport,
         else:
             query = query.NOT(es_filters.missing("app_id"))
 
+        if getattr(self, 'uses_recorded_locations', False) and getattr(
+            settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False
+        ):
+            location_id = RecordedLocationFilter.get_value(self.request, self.domain)
+            if location_id:
+                # Keep the existing domain and user/location permission filters.
+                query = query.filter(recorded_location_filter(location_id))
+
         return query
 
     @property
@@ -127,6 +138,10 @@ class SubmitHistoryMixin(ElasticProjectInspectionReport,
 
 @location_safe
 class SubmitHistory(SubmitHistoryMixin, ProjectReport):
+    uses_recorded_locations = True
+    fields = SubmitHistoryMixin.fields + [
+        'corehq.apps.reports.filters.submission_location.RecordedLocationFilter',
+    ]
 
     @property
     def show_extra_columns(self):
@@ -169,6 +184,8 @@ class SubmitHistory(SubmitHistoryMixin, ProjectReport):
             ),
             DataTablesColumn(_("Form"), prop_name='form.@name'),
         ]
+        if getattr(settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False):
+            h.append(DataTablesColumn(_("Recorded operational site"), sortable=False))
         if self.show_extra_columns:
             h.append(DataTablesColumn(_("Sync Log")))
 
@@ -184,6 +201,9 @@ class SubmitHistory(SubmitHistoryMixin, ProjectReport):
                 display.submission_or_completion_time,
                 display.readable_form_name,
             ]
+            if getattr(settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False):
+                meta = form.get('form', {}).get('meta', {})
+                row.append(conditional_escape(meta.get('collectra_location_name') or _('Unknown or unassigned')))
 
             if self.show_extra_columns:
                 row.append(form.get('last_sync_token', ''))

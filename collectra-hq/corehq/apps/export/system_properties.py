@@ -32,6 +32,7 @@ from corehq.apps.userreports.datatypes import (
     DATA_TYPE_DATETIME,
     DATA_TYPE_STRING,
 )
+from corehq.apps.locations.submission import LOCATION_SNAPSHOT_FIELDS
 
 TOP_MAIN_FORM_TABLE_PROPERTIES = [
     RowNumberColumn(
@@ -55,6 +56,21 @@ TOP_MAIN_FORM_TABLE_PROPERTIES = [
 
 # System properties to be displayed below the form questions
 BOTTOM_MAIN_FORM_TABLE_PROPERTIES = [
+    ExportColumn(
+        tags=[PROPERTY_TAG_INFO],
+        label=field,
+        item=ExportItem(
+            path=[PathNode(name='form'), PathNode(name='meta'), PathNode(name=field)],
+            datatype=DATA_TYPE_STRING,
+        ),
+        help_text=_(
+            'Primary organizational location from the last user sync, captured when the form started; '
+            'not GPS or a server-verified physical location. Blank for older forms or clients.'
+        ),
+        selected=False,
+    )
+    for field in LOCATION_SNAPSHOT_FIELDS
+] + [
     ExportColumn(
         tags=[PROPERTY_TAG_INFO],
         label='completed_time',

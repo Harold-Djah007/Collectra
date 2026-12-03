@@ -5,6 +5,12 @@ Docker host. It preserves the tested CommCare engine and exposes only Caddy on
 ports 80 and 443. PostgreSQL, CouchDB, Redis, Elasticsearch, Kafka, MinIO,
 Formplayer, Celery, and Pillowtop remain private.
 
+New application builds capture organizational site snapshots automatically.
+See [submission location tracking](../../docs/submission-location-tracking.md)
+for the additive search-index setup, worker-assignment audit, application
+release requirements, and offline transfer acceptance test. Deployment alone
+does not update existing released application files or Power BI pipelines.
+
 Formplayer and MinIO are pinned by image digest so a later upstream `latest` image cannot silently
 change the field stack. Update either digest only through a tested release-candidate change.
 
