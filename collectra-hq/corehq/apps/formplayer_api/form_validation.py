@@ -50,7 +50,8 @@ def validate_form(form_xml):
             headers={
                 'Content-Type': 'application/xml',
                 'X-MAC-DIGEST': get_hmac_digest(settings.FORMPLAYER_INTERNAL_AUTH_KEY, form_xml),
-            }
+            },
+            timeout=(5, 60),
         )
     except RequestException as e:
         notify_exception(None, "Error calling Formplayer form validation endpoint")
@@ -64,10 +65,19 @@ def validate_form(form_xml):
         })
         raise FormplayerRequestException(response.status_code)
 
-    api_result = ValidationAPIResult(response.json())
-    result = FormValidationResult(
-        problems=[problem.to_json() for problem in api_result.problems],
-        success=api_result.validated,
-        fatal_error=api_result.fatal_error,
-    )
-    return result
+    try:
+        payload = response.json()
+        if not isinstance(payload, dict) or type(payload.get('validated')) is not bool:
+            raise ValueError('Missing Formplayer validation outcome')
+        api_result = ValidationAPIResult(payload)
+        if not api_result.validated and payload.get('fatal_error_expected') is False:
+            notify_exception(None, "Unexpected failure in Formplayer form validation")
+            raise FormplayerAPIException('Formplayer failed to complete validation')
+        return FormValidationResult(
+            problems=[problem.to_json() for problem in api_result.problems],
+            success=api_result.validated,
+            fatal_error=api_result.fatal_error,
+        )
+    except (TypeError, ValueError) as e:
+        notify_exception(None, "Invalid response from Formplayer form validation endpoint")
+        raise FormplayerAPIException('Invalid form validation response') from e

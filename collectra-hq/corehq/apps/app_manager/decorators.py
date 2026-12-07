@@ -4,7 +4,6 @@ from functools import wraps
 from urllib.parse import urljoin
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -12,6 +11,7 @@ from django.views.decorators.http import require_POST
 
 from couchdbkit.exceptions import ResourceConflict
 
+from dimagi.utils.couch import get_redis_lock, release_lock
 from dimagi.utils.couch.undo import DELETED_SUFFIX
 
 from corehq import toggles
@@ -156,16 +156,15 @@ def no_conflict(fn):
 def avoid_parallel_build_request(fn):
     @wraps(fn)
     def new_fn(app, comment, user_id, *args, **kwargs):
-        domain = app.domain
-        app_id = app.get_id
-        if _build_request_in_progress(domain, app_id):
+        lock = get_redis_lock(
+            f'app-build-{app.domain}-{app.get_id}', timeout=3600, name='app_build',
+        )
+        if not lock.acquire(blocking=False):
             raise BuildConflictException()
-        _set_build_in_progress_lock(domain, app_id)
         try:
-            fn_return = fn(app, comment, user_id, *args, **kwargs)
+            return fn(app, comment, user_id, *args, **kwargs)
         finally:
-            _release_build_in_progress_lock(domain, app_id)
-        return fn_return
+            release_lock(lock, degrade_gracefully=True)
     return new_fn
 
 
@@ -206,25 +205,6 @@ def check_access_and_redirect(func):
         else:
             return func(request, domain, *args, **kwargs)
     return wrapped
-
-
-def _set_build_in_progress_lock(domain, app_id):
-    key = _build_request_cache_key(domain, app_id)
-    cache.set(key, True, 60 * 60)  # Lock for an hour
-
-
-def _build_request_cache_key(domain, app_id):
-    return 'app-build-{domain}-{app_id}'.format(domain=domain, app_id=app_id)
-
-
-def _release_build_in_progress_lock(domain, app_id):
-    key = _build_request_cache_key(domain, app_id)
-    cache.delete(key)
-
-
-def _build_request_in_progress(domain, app_id):
-    key = _build_request_cache_key(domain, app_id)
-    return cache.get(key, False)
 
 
 require_can_edit_apps = require_permission(HqPermissions.edit_apps)
