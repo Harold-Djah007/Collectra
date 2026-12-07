@@ -48,3 +48,12 @@ def _get_validation_result(mock, api_response, status_code=200):
     )
     result = validate_form('fake form')
     return result
+
+
+@requests_mock.Mocker()
+class MalformedFormValidationTests(SimpleTestCase):
+    def test_missing_validation_outcome_is_a_service_failure(self, mock):
+        from corehq.apps.formplayer_api.exceptions import FormplayerAPIException
+
+        with self.assertRaises(FormplayerAPIException):
+            _get_validation_result(mock, {'problems': []})

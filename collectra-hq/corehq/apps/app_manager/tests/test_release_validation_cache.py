@@ -36,6 +36,10 @@ class ReleaseValidationCacheTests(SimpleTestCase):
         other.validate_form()
         assert validate.call_count == 3
 
+        unrelated = self.make_form('release-5', source, 'another-editor', editor.unique_id)
+        unrelated.validate_form()
+        assert validate.call_count == 4
+
     @patch('corehq.apps.app_manager.models.forms.validate_xform')
     def test_formplayer_failure_is_retried(self, validate):
         validate.side_effect = [XFormValidationFailed('Service timed out'), None]
@@ -43,4 +47,25 @@ class ReleaseValidationCacheTests(SimpleTestCase):
         with self.assertRaises(XFormValidationFailed):
             form.validate_form()
         form.validate_form()
+        assert validate.call_count == 2
+
+    @patch('corehq.apps.app_manager.models.forms.validate_xform')
+    def test_formplayer_generation_change_invalidates_shared_result(self, validate):
+        form = self.make_form('editor', get_simple_form(xmlns='generation'))
+        with self.settings(FORMPLAYER_VALIDATION_CACHE_GENERATION='first'):
+            form.validate_form()
+            form.validate_form()
+        with self.settings(FORMPLAYER_VALIDATION_CACHE_GENERATION='second'):
+            form.validate_form()
+        assert validate.call_count == 2
+
+    @patch('corehq.apps.app_manager.models.forms.validate_xform')
+    def test_release_validator_refuses_to_continue_after_formplayer_failure(self, validate):
+        form = self.make_form('release', get_simple_form(xmlns='outage'), origin_id='editor')
+        validate.side_effect = [XFormValidationFailed('Service timed out'), None]
+        questions = [{'value': '/data/question1', 'tag': 'input'}]
+        with patch.object(type(form), 'cached_get_questions', return_value=questions):
+            with self.assertRaises(XFormValidationFailed):
+                form.validate_for_build()
+            assert form.validate_for_build() == []
         assert validate.call_count == 2

@@ -65,10 +65,16 @@ def validate_form(form_xml):
         })
         raise FormplayerRequestException(response.status_code)
 
-    api_result = ValidationAPIResult(response.json())
-    result = FormValidationResult(
-        problems=[problem.to_json() for problem in api_result.problems],
-        success=api_result.validated,
-        fatal_error=api_result.fatal_error,
-    )
-    return result
+    try:
+        payload = response.json()
+        if not isinstance(payload, dict) or type(payload.get('validated')) is not bool:
+            raise ValueError('Missing Formplayer validation outcome')
+        api_result = ValidationAPIResult(payload)
+        return FormValidationResult(
+            problems=[problem.to_json() for problem in api_result.problems],
+            success=api_result.validated,
+            fatal_error=api_result.fatal_error,
+        )
+    except (TypeError, ValueError) as e:
+        notify_exception(None, "Invalid response from Formplayer form validation endpoint")
+        raise FormplayerAPIException('Invalid form validation response') from e

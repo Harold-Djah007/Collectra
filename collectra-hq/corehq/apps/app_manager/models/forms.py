@@ -15,6 +15,7 @@ from dimagi.ext.couchdbkit import (
     StringListProperty,
     StringProperty,
 )
+from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -137,8 +138,11 @@ def _form_validation_cache_key(form):
     app = form.get_app()
     # An editable application and its release copies validate the same source.
     # Include the source digest so an edit cannot reuse another revision's result.
-    source_digest = hashlib.sha256(form.source.encode('utf-8')).hexdigest()
-    return f'form-validation-v2:{app.domain}:{app.origin_id}:{form.unique_id}:{source_digest}'
+    validation_input = json.dumps([
+        settings.FORMPLAYER_URL, settings.FORMPLAYER_VALIDATION_CACHE_GENERATION,
+        app.domain, app.origin_id, form.unique_id, form.source,
+    ])
+    return 'form-validation-v3:' + hashlib.sha256(validation_input.encode('utf-8')).hexdigest()
 
 
 class ScheduleVisit(IndexedSchema):
