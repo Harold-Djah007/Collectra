@@ -70,6 +70,9 @@ def validate_form(form_xml):
         if not isinstance(payload, dict) or type(payload.get('validated')) is not bool:
             raise ValueError('Missing Formplayer validation outcome')
         api_result = ValidationAPIResult(payload)
+        if not api_result.validated and payload.get('fatal_error_expected') is False:
+            notify_exception(None, "Unexpected failure in Formplayer form validation")
+            raise FormplayerAPIException('Formplayer failed to complete validation')
         return FormValidationResult(
             problems=[problem.to_json() for problem in api_result.problems],
             success=api_result.validated,

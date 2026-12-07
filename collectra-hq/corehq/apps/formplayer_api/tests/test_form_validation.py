@@ -58,6 +58,13 @@ class MalformedFormValidationTests(SimpleTestCase):
             _get_validation_result(mock, {'problems': []})
 
 
+    def test_unexpected_validator_failure_is_not_a_form_rejection(self, mock):
+        with self.assertRaises(FormplayerAPIException):
+            _get_validation_result(mock, {
+                'validated': False, 'fatal_error_expected': False,
+                'fatal_error': 'Internal failure', 'problems': [],
+            })
+
     def test_transport_timeout_does_not_return_a_validation_outcome(self, mock):
         mock.post(settings.FORMPLAYER_URL + const.ENDPOINT_VALIDATE_FORM, exc=ReadTimeout)
         with self.assertRaises(FormplayerAPIException) as error:
