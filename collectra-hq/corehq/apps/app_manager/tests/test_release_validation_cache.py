@@ -69,3 +69,16 @@ class ReleaseValidationCacheTests(SimpleTestCase):
                 form.validate_for_build()
             assert form.validate_for_build() == []
         assert validate.call_count == 2
+
+    @patch('corehq.apps.app_manager.models.forms.validate_xform')
+    def test_explicit_clear_invalidates_release_cache_entry(self, validate):
+        source = get_simple_form(xmlns='clear-cache')
+        editor = self.make_form('editor', source)
+        release = self.make_form('release', source, 'editor', editor.unique_id)
+        editor.validate_form()
+        release.validate_form()
+        assert validate.call_count == 1
+
+        editor.clear_validation_cache()
+        release.validate_form()
+        assert validate.call_count == 2

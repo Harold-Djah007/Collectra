@@ -2,9 +2,10 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 import requests_mock
+from requests.exceptions import ReadTimeout
 
 from corehq.apps.formplayer_api import const
-from corehq.apps.formplayer_api.exceptions import FormplayerRequestException
+from corehq.apps.formplayer_api.exceptions import FormplayerAPIException, FormplayerRequestException
 from corehq.apps.formplayer_api.form_validation import validate_form
 
 
@@ -53,7 +54,13 @@ def _get_validation_result(mock, api_response, status_code=200):
 @requests_mock.Mocker()
 class MalformedFormValidationTests(SimpleTestCase):
     def test_missing_validation_outcome_is_a_service_failure(self, mock):
-        from corehq.apps.formplayer_api.exceptions import FormplayerAPIException
-
         with self.assertRaises(FormplayerAPIException):
             _get_validation_result(mock, {'problems': []})
+
+
+    def test_transport_timeout_does_not_return_a_validation_outcome(self, mock):
+        mock.post(settings.FORMPLAYER_URL + const.ENDPOINT_VALIDATE_FORM, exc=ReadTimeout)
+        with self.assertRaises(FormplayerAPIException) as error:
+            validate_form('fake form')
+
+        self.assertIsInstance(error.exception.__cause__, ReadTimeout)
