@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import uuid
@@ -132,6 +133,14 @@ class CachedStringProperty(object):
         cache.set(key, value, 7 * 24 * 60 * 60)  # cache for 7 days
 
 
+def _form_validation_cache_key(form):
+    app = form.get_app()
+    # An editable application and its release copies validate the same source.
+    # Include the source digest so an edit cannot reuse another revision's result.
+    source_digest = hashlib.sha256(form.source.encode('utf-8')).hexdigest()
+    return f'form-validation-v2:{app.domain}:{app.origin_id}:{form.unique_id}:{source_digest}'
+
+
 class ScheduleVisit(IndexedSchema):
     """
     due:         Days after the anchor date that this visit is due
@@ -245,9 +254,7 @@ class FormBase(DocumentSchema):
     source = FormSource()
     # Display-only pages are generated for the runtime, never stored in Vellum.
     collectra_page_size = IntegerProperty()
-    validation_cache = CachedStringProperty(
-        lambda self: "cache-%s-%s-validation" % (self.get_app().get_id, self.unique_id)
-    )
+    validation_cache = CachedStringProperty(_form_validation_cache_key)
     post_form_workflow = StringProperty(
         default=const.WORKFLOW_DEFAULT,
         choices=const.ALL_WORKFLOWS

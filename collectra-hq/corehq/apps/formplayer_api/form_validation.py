@@ -50,7 +50,8 @@ def validate_form(form_xml):
             headers={
                 'Content-Type': 'application/xml',
                 'X-MAC-DIGEST': get_hmac_digest(settings.FORMPLAYER_INTERNAL_AUTH_KEY, form_xml),
-            }
+            },
+            timeout=(5, 60),
         )
     except RequestException as e:
         notify_exception(None, "Error calling Formplayer form validation endpoint")
