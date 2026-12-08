@@ -141,6 +141,7 @@ jobs:
             corehq/apps/app_manager/models/install_codes.py \
             corehq/apps/app_manager/views/install_codes.py \
             corehq/apps/app_manager/tests/test_install_codes.py \
+            corehq/apps/app_manager/tests/test_apps.py::AppManagerTest::test_rebuild_unchanged_app_creates_an_unreleased_version \
             deployment/production/localsettings.py
 
       - name: Check for missing migrations
