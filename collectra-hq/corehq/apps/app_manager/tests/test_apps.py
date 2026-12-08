@@ -100,6 +100,34 @@ class AppManagerTest(TestCase, TestXmlMixin):
         self.app.save()
         self.assertEqual(self.app.version, old_version + 1)
 
+    def test_rebuild_unchanged_app_creates_an_unreleased_version(self):
+        original = make_app_build(self.app, "Original", user_id="user_id")
+        self.addCleanup(original.delete)
+
+        rebuilt = make_app_build(
+            self.app, "Rebuild", user_id="user_id", rebuild_version=str(original.version)
+        )
+        self.addCleanup(rebuilt.delete)
+
+        self.assertNotEqual(rebuilt.get_id, original.get_id)
+        self.assertEqual(rebuilt.version, original.version + 1)
+        self.assertEqual(rebuilt.copy_of, self.app.get_id)
+        self.assertFalse(rebuilt.is_released)
+        self.assertEqual(
+            rebuilt.get_module(0).get_form(0).source,
+            original.get_module(0).get_form(0).source,
+        )
+        self.assertNotEqual(
+            rebuilt.fetch_attachment('files/profile.ccpr'),
+            original.fetch_attachment('files/profile.ccpr'),
+        )
+
+        retry = make_app_build(
+            self.app, "Retry", user_id="user_id", rebuild_version=str(original.version)
+        )
+        self.assertIsNone(retry)
+        self.assertEqual(Application.get(self.app.get_id).version, rebuilt.version)
+
     def tearDown(self):
         self.app.delete()
         super(AppManagerTest, self).tearDown()
