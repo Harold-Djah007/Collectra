@@ -2,7 +2,7 @@
 
 Remote evidence reconciled December 9, 2026 at 16:28 UTC. Collectra replaces CommCare for Safisana. This handover is published on `codex/safisana-launch-runbooks` in draft PR #36. Recheck each remote head and CI result when starting a new session.
 
-The latest runbook records December 31, 2026 as the launch date. The earlier Business workspace instruction specified January 1, 2027. Confirm the official date and the UTC sync cutoff before scheduling launch-dependent work. Preserve the recorded schedule while that decision is pending.
+The confirmed official launch date is **December 31, 2026**. The project owner confirmed the date on December 9, 2026. Confirm the sync cutoff and launch time, including their UTC equivalents, before scheduling cutover.
 
 This documentation milestone added explicit resume and publish procedures to the existing handover files on PR #36. Local Markdown links, shell example syntax, Git commit references, and diff whitespace passed validation. The handover commit is available from the Git command in [AGENTS.md](AGENTS.md).
 

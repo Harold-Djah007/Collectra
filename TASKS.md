@@ -1,6 +1,6 @@
 # Collectra launch tasks
 
-Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions, runs, and launch-date discrepancy. Update the status alongside the evidence.
+The confirmed official launch date is **December 31, 2026**. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
 
 ## Complete at the recorded checkpoint
 
@@ -13,6 +13,7 @@ Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions, runs, 
 - [x] Merge the four draft heads locally for a combined check and verify the 36 production-tooling tests, deployment shell syntax, and Compose configuration.
 
 - [x] Publish and reconcile the persistent cross-workspace handover in draft #36.
+- [x] Confirm December 31, 2026 as the official launch date.
 
 ## In progress
 
@@ -23,10 +24,10 @@ Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions, runs, 
 
 ## Waiting for authorized evidence or the cutover window
 
-- [ ] Confirm the official launch date and UTC sync cutoff before launch-dependent work.
+- [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
 - [ ] Trace the same approved submission through Azure SQL ingestion, `dbo.kpi_ops`, `dbo.kpi_ops_hori`, and Power BI. Record the refresh or query mode and preserve historical figures.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal in an approved isolated environment.
-- [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and confirm the sync cutoff and launch time, and obtain final device sync confirmations and write authorization.
+- [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
