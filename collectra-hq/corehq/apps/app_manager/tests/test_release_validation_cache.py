@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.test import SimpleTestCase
 
@@ -8,8 +9,12 @@ from corehq.apps.app_manager.tests.util import get_simple_form
 
 
 class ReleaseValidationCacheTests(SimpleTestCase):
+    def setUp(self):
+        super().setUp()
+        self.cache_scope = uuid4().hex
+
     def make_form(self, app_id, source, origin_id=None, form_id=None, domain='release-cache'):
-        factory = AppFactory(domain)
+        factory = AppFactory(f'{domain}-{self.cache_scope}')
         _, form = factory.new_basic_module('module', 'case')
         if form_id is not None:
             form.unique_id = form_id
