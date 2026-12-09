@@ -12,9 +12,12 @@ from django.urls import reverse
 from django.conf import settings
 
 from unittest.mock import patch
+from xml.sax.saxutils import escape
 
 from corehq.apps.app_manager.models import Application
 from corehq.apps.domain.shortcuts import create_domain
+from corehq.apps.locations.submission import LOCATION_SNAPSHOT_FIELDS
+from corehq.apps.locations.tests.util import make_loc, setup_location_types
 from corehq.apps.receiverwrapper.util import submit_form_locally
 from corehq.apps.users.models import CommCareUser
 from corehq.form_processor.models import CommCareCase, XFormInstance
@@ -431,6 +434,45 @@ class SubmitFormLocallyTest(TestCase, TestFileMixin):
     def tearDownClass(cls):
         cls.project.delete()
         super(SubmitFormLocallyTest, cls).tearDownClass()
+
+    @override_settings(COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION=True)
+    def test_delayed_submission_preserves_recorded_site_on_retry(self):
+        setup_location_types(self.domain, ['site'])
+        ashaiman = make_loc('ashaiman', name='Ashaiman', domain=self.domain, type='site')
+        kumasi = make_loc('kumasi', name='Kumasi', domain=self.domain, type='site')
+        worker = CommCareUser.create(self.domain, 'synthetic-worker', 'fixture', None, None)
+        self.addCleanup(worker.delete, self.domain, deleted_by=None)
+
+        source = self.get_xml('simple_form').replace(b'someuserid', worker.get_id.encode())
+
+        def build_client_payload(instance_id):
+            session = worker.get_user_session_data(self.domain)
+            snapshot = ''.join(
+                f'<{field}>{escape(session[field])}</{field}>' for field in LOCATION_SNAPSHOT_FIELDS
+            )
+            return source.replace(b'ad38211be256653bceac8e2156475664', instance_id).replace(
+                b'</meta>', snapshot.encode() + b'</meta>'
+            )
+
+        worker.set_location(ashaiman)
+        offline_form = build_client_payload(b'ad38211be256653bceac8e2156475664')
+        worker.set_location(kumasi)
+        new_form = build_client_payload(b'7b705ea56e164a9f899d293275f93842')
+        existing_ids = XFormInstance.objects.get_form_ids_in_domain_by_state(self.domain, XFormInstance.NORMAL)
+
+        new = submit_form_locally(new_form, domain=self.domain)
+        offline = submit_form_locally(offline_form, domain=self.domain)
+        submit_form_locally(offline_form, domain=self.domain)
+
+        normal_ids = XFormInstance.objects.get_form_ids_in_domain_by_state(self.domain, XFormInstance.NORMAL)
+        self.assertCountEqual(normal_ids, [*existing_ids, offline.xform.form_id, new.xform.form_id])
+        for result, expected in ((offline, ashaiman), (new, kumasi)):
+            stored = XFormInstance.objects.get_form(result.xform.form_id, self.domain)
+            expected_code = f'<collectra_location_site_code>{expected.site_code}</collectra_location_site_code>'
+            self.assertIn(expected_code.encode(), stored.get_xml())
+            self.assertEqual(stored.form_data['meta']['collectra_location_site_code'], expected.site_code)
+            self.assertEqual(stored.form_data['meta']['collectra_location_id'], expected.location_id)
+            self.assertEqual(stored.form_data['meta']['collectra_location_status'], 'assigned')
 
     def test_build_id_as_app_id(self):
         form_xml = self.get_xml('simple_form')

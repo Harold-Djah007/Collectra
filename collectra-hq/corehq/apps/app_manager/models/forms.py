@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import uuid
@@ -14,6 +15,7 @@ from dimagi.ext.couchdbkit import (
     StringListProperty,
     StringProperty,
 )
+from django.conf import settings
 from django.core.cache import cache
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -132,6 +134,17 @@ class CachedStringProperty(object):
         cache.set(key, value, 7 * 24 * 60 * 60)  # cache for 7 days
 
 
+def _form_validation_cache_key(form):
+    app = form.get_app()
+    # An editable application and its release copies validate the same source.
+    # Include the source digest so an edit cannot reuse another revision's result.
+    validation_input = json.dumps([
+        settings.FORMPLAYER_URL, settings.FORMPLAYER_VALIDATION_CACHE_GENERATION,
+        app.domain, app.origin_id, form.unique_id, form.source,
+    ])
+    return 'form-validation-v3:' + hashlib.sha256(validation_input.encode('utf-8')).hexdigest()
+
+
 class ScheduleVisit(IndexedSchema):
     """
     due:         Days after the anchor date that this visit is due
@@ -245,9 +258,7 @@ class FormBase(DocumentSchema):
     source = FormSource()
     # Display-only pages are generated for the runtime, never stored in Vellum.
     collectra_page_size = IntegerProperty()
-    validation_cache = CachedStringProperty(
-        lambda self: "cache-%s-%s-validation" % (self.get_app().get_id, self.unique_id)
-    )
+    validation_cache = CachedStringProperty(_form_validation_cache_key)
     post_form_workflow = StringProperty(
         default=const.WORKFLOW_DEFAULT,
         choices=const.ALL_WORKFLOWS

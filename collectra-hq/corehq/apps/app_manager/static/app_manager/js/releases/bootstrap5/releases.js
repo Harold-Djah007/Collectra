@@ -487,8 +487,10 @@ function releasesMainModel(o) {
                     self.reloadApps();
                 } else if (self.lastAppVersion() !== self.currentAppVersion()) {
                     self.actuallyMakeBuild();
-                } else {
-                    window.alert(gettext("No new changes!"));
+                } else if (window.confirm(gettext(
+                    "There are no changes to the application. Create a new version for testing?"
+                ))) {
+                    self.actuallyMakeBuild(data.currentVersion);
                 }
             },
             error: function () {
@@ -500,12 +502,13 @@ function releasesMainModel(o) {
     self.reloadApps = function () {
         self.goToPage(1);
     };
-    self.actuallyMakeBuild = function () {
+    self.actuallyMakeBuild = function (rebuildVersion) {
         self.buildState('pending');
         self.errorMessage(self.genericErrorMessage);
         self.releaseErrorMessage(null);
         $.post({
             url: self.reverse('save_copy'),
+            data: rebuildVersion === undefined ? {} : {rebuild_version: rebuildVersion},
             success: function (data) {
                 $('#build-errors-wrapper').html(data.error_html);
                 self.handleDeprecatedCaseTypesWarning(data.deprecated_case_types);

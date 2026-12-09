@@ -1027,7 +1027,10 @@ class FormBaseValidator(object):
                     error.update(meta)
                     errors.append(error)
                 except XFormValidationFailed:
-                    pass  # ignore this here as it gets picked up in other places
+                    # A release must not save a build that Formplayer could
+                    # not validate. The editor still handles its own warnings.
+                    if self.app.copy_of:
+                        raise
 
         # this isn't great but two of FormBase's subclasses have form_filter
         if hasattr(self.form, 'form_filter') and self.form.form_filter:
