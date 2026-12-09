@@ -10,6 +10,7 @@ The official launch date is December 31, 2026. Check [the handover](DEVELOPMENT_
 - [x] Publish read-only launch verification, the December 31 catch-up procedure, and the tested submission-manifest comparison in draft #36.
 - [x] Verify draft #37 locally and in hosted checks. Test the pre-import project guard with matching, mismatched, and incomplete synthetic recovery archives.
 - [x] Verify the #34 receiver regression at `5618bebf` using real synthetic worker reassignment and a replay of the delayed submission.
+- [x] Merge the four draft heads locally for a combined check and verify the 36 production-tooling tests, deployment shell syntax, and Compose configuration.
 
 ## In progress
 

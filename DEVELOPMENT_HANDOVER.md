@@ -10,6 +10,10 @@ Last checked December 9, 2026, UTC. Collectra replaces CommCare for Safisana. Of
 | Operator procedures | Draft #36 contains the read-only worker and submission audits, effective mail checks, backup and recovery checks, Azure SQL and Power BI trace, and December 31 catch-up. The new read-only manifest comparison passed five synthetic tests for overlap, conflicts, isolated post-import verification, invalid inputs, and raw attachment completeness. Bash and embedded Python syntax checks passed on the runbook, and its backup procedure passed valid and corrupt synthetic archive checks. | [PR #36](https://github.com/Harold-Djah007/Collectra/pull/36), [Launch verification](docs/safisana-launch-verification.md), [Final catch-up](docs/safisana-final-catch-up.md) |
 | Restore preflight | Draft #37 at `86f789c4` checks the project embedded in the logical ZIP before import. All 31 local production-tooling tests passed. Hosted HQ readiness and production validation passed. | [PR #37](https://github.com/Harold-Djah007/Collectra/pull/37), [Production CI](https://github.com/Harold-Djah007/Collectra/actions/runs/48324215166) |
 
+## December 31 release candidate check
+
+The isolated merge of #34 at `5618bebf`, #35 at `ad41352e`, #36 at `6d603f70`, and #37 at `86f789c4` merged cleanly and passed 36 production-tooling tests, shell syntax checks, and Compose configuration validation. This was a local integration check. On #36's tested code revision, hosted HQ readiness, the production image build, and the configuration and tooling check passed, including all 33 hosted production tooling tests. [HQ CI](https://github.com/Harold-Djah007/Collectra/actions/runs/48336926406) · [Production CI](https://github.com/Harold-Djah007/Collectra/actions/runs/48336926382)
+
 ## Continue from here
 
 1. Check the current draft heads and their latest CI runs. Keep green Android, restore, and HQ evidence attached to the tested SHAs.
