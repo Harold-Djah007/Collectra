@@ -88,7 +88,7 @@ abstract class DemoUserTest: BaseTest() {
     }
 
     private fun openForm(module: String, form: String) {
-        onView(withText("Explore CommCare Practice Mode"))
+        onView(withId(R.id.collectra_nav_forms))
                 .perform(click())
         onView(withText(module))
                 .perform(click())
