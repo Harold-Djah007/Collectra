@@ -12,8 +12,8 @@ Normal promotions still use the existing resource mover. Only if a destination
 collision remains, the app looks up the matching previous resource in the
 **same app instance's** global resource table. Recovery is permitted only when
 the old record is `UNSTAGED`, is older than the incoming resource, its installer
-is staged in the same installation directory, and its previous staged file
-exists.
+points to the expected staging file beside the occupied destination,
+and that file exists.
 
 For that narrowly verified case, the destination file is renamed to a unique
 `.cc_app-conflict-<uuid>` sibling and the staged resource is moved into place.

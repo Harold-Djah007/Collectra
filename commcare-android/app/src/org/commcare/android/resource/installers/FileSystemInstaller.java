@@ -276,9 +276,11 @@ abstract class FileSystemInstaller implements ResourceInstaller<AndroidCommCareP
         try {
             File preservedPrevious = new File(
                     ReferenceManager.instance().DeriveReference(previousLocation).getLocalURI());
+            File installedPath = installedFile.getCanonicalFile();
+            File expectedPrevious = new File(
+                    installedPath.getParentFile(), installedPath.getName() + STAGING_EXT);
             return preservedPrevious.isFile()
-                    && preservedPrevious.getCanonicalFile().getParentFile().equals(
-                            installedFile.getCanonicalFile().getParentFile());
+                    && expectedPrevious.equals(preservedPrevious.getCanonicalFile());
         } catch (IOException | InvalidReferenceException e) {
             Logger.log(LogTypes.TYPE_RESOURCES, "Unable to verify prior staged resource: " + e.getMessage());
             return false;
