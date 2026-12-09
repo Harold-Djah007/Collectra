@@ -153,8 +153,11 @@ COLLECTRA_RESTORE_CONFIRM=safisana \
 ```
 
 The restore checks that the logical ZIP names the confirmed project before
-importing any objects. It requires the matching domain BlobDB archive and
-imports those objects before loading their metadata. It then rebuilds the derived
+importing any objects. Keep exactly one matching domain BlobDB archive beside
+the ZIP. If `SHA256SUMS` is present, it must verify both archives. Historical
+backups with only `BLOB_SHA256SUMS` require separate verification of the ZIP
+against the recorded backup evidence. The restore imports BlobDB objects
+before loading their metadata. It then rebuilds the derived
 Elasticsearch indexes from the restored source data; this can take several
 minutes and must be allowed to finish. Do not use `--force` when loading the
 initial checkpoint. After the restore, run `./healthcheck.sh` and
