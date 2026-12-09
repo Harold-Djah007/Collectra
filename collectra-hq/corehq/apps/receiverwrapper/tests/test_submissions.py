@@ -458,13 +458,14 @@ class SubmitFormLocallyTest(TestCase, TestFileMixin):
         offline_form = build_client_payload(b'ad38211be256653bceac8e2156475664')
         worker.set_location(kumasi)
         new_form = build_client_payload(b'7b705ea56e164a9f899d293275f93842')
+        existing_ids = XFormInstance.objects.get_form_ids_in_domain_by_state(self.domain, XFormInstance.NORMAL)
 
         new = submit_form_locally(new_form, domain=self.domain)
         offline = submit_form_locally(offline_form, domain=self.domain)
         submit_form_locally(offline_form, domain=self.domain)
 
         normal_ids = XFormInstance.objects.get_form_ids_in_domain_by_state(self.domain, XFormInstance.NORMAL)
-        self.assertCountEqual(normal_ids, [offline.xform.form_id, new.xform.form_id])
+        self.assertCountEqual(normal_ids, [*existing_ids, offline.xform.form_id, new.xform.form_id])
         for result, expected in ((offline, ashaiman), (new, kumasi)):
             stored = XFormInstance.objects.get_form(result.xform.form_id, self.domain)
             expected_code = f'<collectra_location_site_code>{expected.site_code}</collectra_location_site_code>'
