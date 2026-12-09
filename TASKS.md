@@ -18,6 +18,7 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [x] Validate the reporting runbook SQL syntax and read-only command selection locally.
 - [x] Verify production HQ login reachability over HTTPS at the December 9 checkpoint.
 - [x] Confirm the existing CommCare Power BI model reads Azure SQL and its latest scheduled refresh succeeded on December 9.
+- [x] Verify the existing Power BI model's DirectQuery mappings for `kpi_ops`, `kpi_ops_tmp`, and `commcare_export_runs` from the model definitions.
 
 ## In progress
 
@@ -32,7 +33,7 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
-- [ ] Before December 31, identify the Azure SQL objects the existing Power BI model queries. Use approved read-only access to compare the Collectra landing data against the columns, types, keys, and filters the model expects. Trace an authorized existing HQ submission to SQL and capture a closed CommCare reporting period as the baseline.
+- [ ] Before December 31, use approved read-only SQL access to identify the Collectra landing object and compare its data against the columns, types, keys, and filters the existing Power BI model expects. Trace an authorized existing HQ submission to SQL and capture a closed CommCare reporting period as the baseline.
 - [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.

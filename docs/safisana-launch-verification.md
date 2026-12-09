@@ -192,6 +192,8 @@ Record the UTC recovery point, coverage of data and application volumes, and the
 
 Reuse the existing Power BI semantic model and reports for the December 31 cutover. Before cutover, identify the exact source tables or views the model queries. Use approved read-only SQL access to check the Collectra landing data against the columns, types, keys, dates, and filters the model expects. If the current reporting objects can serve that data, retain the existing Power BI connection and refresh schedule. If mappings are required, rehearse them in isolation and review the rollback before an approved production change. Preserve CommCare history through the agreed cutoff and verify that any overlapping submissions are counted once. Compare a closed CommCare reporting period before and after the switch.
 
+The model definitions directly map `kpi_ops`, `kpi_ops_tmp`, and `commcare_export_runs` to same-named `dbo` objects in DirectQuery mode. Check the SQL catalog for their object types and dependencies. Check `dbo.kpi_ops_hori` if the catalog or a dependent report confirms its role.
+
 From PowerShell, confirm the existing Azure SQL database and retention policies using the approved reporting subscription.
 
 ```powershell
@@ -209,19 +211,23 @@ In DBeaver, use the existing read-only account on the authorized reporting datab
 ```sql
 SELECT DB_NAME() AS connected_database;
 
-SELECT s.name AS schema_name, v.name AS view_name, c.column_id,
-       c.name AS column_name, TYPE_NAME(c.user_type_id) AS data_type
-FROM sys.views AS v
-JOIN sys.schemas AS s ON s.schema_id = v.schema_id
-JOIN sys.columns AS c ON c.object_id = v.object_id
-WHERE s.name = N'dbo' AND v.name IN (N'kpi_ops', N'kpi_ops_hori')
-ORDER BY v.name, c.column_id;
+SELECT s.name AS schema_name, o.name AS object_name, o.type_desc,
+       c.column_id, c.name AS column_name, TYPE_NAME(c.user_type_id) AS data_type
+FROM sys.objects AS o
+JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+LEFT JOIN sys.columns AS c ON c.object_id = o.object_id
+WHERE s.name = N'dbo'
+  AND o.name IN (N'kpi_ops', N'kpi_ops_tmp', N'commcare_export_runs', N'kpi_ops_hori')
+ORDER BY o.name, c.column_id;
 
-SELECT OBJECT_NAME(d.referencing_id) AS reporting_view,
+SELECT OBJECT_NAME(d.referencing_id) AS reporting_object,
        d.referenced_database_name, d.referenced_schema_name, d.referenced_entity_name
 FROM sys.sql_expression_dependencies AS d
-WHERE d.referencing_id IN (OBJECT_ID(N'dbo.kpi_ops'), OBJECT_ID(N'dbo.kpi_ops_hori'))
-ORDER BY reporting_view, d.referenced_schema_name, d.referenced_entity_name;
+WHERE d.referencing_id IN (
+    OBJECT_ID(N'dbo.kpi_ops'), OBJECT_ID(N'dbo.kpi_ops_tmp'),
+    OBJECT_ID(N'dbo.commcare_export_runs'), OBJECT_ID(N'dbo.kpi_ops_hori')
+)
+ORDER BY reporting_object, d.referenced_schema_name, d.referenced_entity_name;
 
 SELECT s.name AS schema_name, o.name AS object_name, c.name AS column_name
 FROM sys.columns AS c
@@ -251,7 +257,7 @@ FROM [verified_schema].[verified_form_landing_table]
 WHERE [instance_id] = @instance_id;
 ```
 
-For each reporting view, compare the submission's expected contribution at the view's existing grain. Substitute the verified time and site columns and repeat for `dbo.kpi_ops_hori`. Use the view's documented reporting timezone and grain. Where a view exposes an approved aggregate value, compare that measure alongside the row count. Preserve the current KPI definitions and record whether each view uses historical recorded location, current location, or neither. Perform a similar check for a legacy submission with no snapshot.
+For each relevant reporting object, compare the submission's expected contribution at the object's existing grain. Substitute the verified time and site columns and repeat for `dbo.kpi_ops_hori` if its reporting role is confirmed. Use the view's documented reporting timezone and grain. Where a view exposes an approved aggregate value, compare that measure alongside the row count. Preserve the current KPI definitions and record whether each view uses historical recorded location, current location, or neither. Perform a similar check for a legacy submission with no snapshot.
 
 ```sql
 SET LOCK_TIMEOUT 5000;
