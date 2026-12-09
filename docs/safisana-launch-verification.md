@@ -190,6 +190,8 @@ Record the UTC recovery point, coverage of data and application volumes, and the
 
 ## Azure SQL and Power BI
 
+The existing Power BI semantic model serves CommCare. Preserve its connection, refresh schedule, and historical reports. Use approved read-only access to verify the Collectra landing table and reporting views before December 31. The separate Collectra semantic model is scheduled for December 31. Run the Power BI model checks below against Collectra once that model exists. Use the CommCare model only to establish the historical baseline.
+
 From PowerShell, confirm the existing Azure SQL database and retention policies using the approved reporting subscription.
 
 ```powershell

@@ -17,6 +17,7 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [x] Verify the restore archive-pair preflight locally and validate the combined draft revisions with 40 production-tooling tests.
 - [x] Validate the reporting runbook SQL syntax and read-only command selection locally.
 - [x] Verify production HQ login reachability over HTTPS at the December 9 checkpoint.
+- [x] Confirm the existing CommCare Power BI model reads Azure SQL and its latest scheduled refresh succeeded on December 9.
 
 ## In progress
 
@@ -31,8 +32,8 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
-- [ ] Before December 31, verify existing Azure SQL and Power BI metadata when approved read-only access is available.
-- [ ] On December 31, connect Collectra reporting to Power BI and trace the same approved submission through Azure SQL ingestion, `dbo.kpi_ops`, `dbo.kpi_ops_hori`, and Power BI. Record the refresh or query mode and preserve historical figures.
+- [ ] Before December 31, use approved read-only Azure SQL access to verify the Collectra landing table, reporting views, and the expected contribution of one authorized existing HQ submission.
+- [ ] On December 31, create a separate Collectra semantic model in the approved Power BI workspace. Trace the same authorized submission through Azure SQL ingestion, the confirmed reporting views, and Power BI. Record the refresh or query mode and reconcile a closed CommCare reporting period against its baseline.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.
 - [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
