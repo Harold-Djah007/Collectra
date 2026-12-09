@@ -54,6 +54,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author Phillip Mates (pmates@dimagi.com)
@@ -168,7 +169,7 @@ public class PostRequestActivityTest {
     }
 
     @Test
-    public void retryClaimTest() {
+    public void retryClaimTest() throws InterruptedException {
         ModernHttpRequesterMock.setResponseCodes(new Integer[]{500, 200});
         CommcareRequestEndpointsMock.setCaseFetchResponseCodes(new Integer[]{200});
         LocalReferencePullResponseFactory.setRequestPayloads(new String[]{"jr://resource/commcare-apps/case_search_and_claim/empty_restore.xml"});
@@ -182,7 +183,12 @@ public class PostRequestActivityTest {
 
         assertErrorMessage(postRequestActivity, false, null);
 
-        assertTrue(postRequestActivity.isFinishing());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!postRequestActivity.isFinishing() && System.nanoTime() < deadline) {
+            ShadowLooper.idleMainLooper();
+            Thread.sleep(10);
+        }
+        assertTrue("The retry should finish after its follow-up restore", postRequestActivity.isFinishing());
     }
 
     /**

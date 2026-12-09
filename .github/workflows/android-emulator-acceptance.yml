@@ -103,7 +103,11 @@ jobs:
           adb shell am instrument -w -r -e class \
             'org.commcare.androidTests.DemoUserOfflineTest#testPracticeMode_offline' "$runner" |
             tee "$RUNNER_TEMP/collectra-instrumentation.log"
-          grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-instrumentation.log"
+          if ! grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-instrumentation.log"; then
+            adb shell uiautomator dump /sdcard/collectra-window.xml
+            adb pull /sdcard/collectra-window.xml "$RUNNER_TEMP/collectra-window.xml"
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -112,5 +116,6 @@ jobs:
           path: |
             ${{ runner.temp }}/collectra-emulator.log
             ${{ runner.temp }}/collectra-instrumentation.log
+            ${{ runner.temp }}/collectra-window.xml
           if-no-files-found: ignore
           retention-days: 7
