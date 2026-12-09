@@ -8,8 +8,7 @@ In Windows PowerShell with Azure CLI installed:
 
 ```powershell
 az login
-az account set --subscription 'SafiDb-Pay-as'
-az vm show --resource-group safisana-hosted-apps --name collectra-prod-vm --show-details --query '{name:name,region:location,powerState:powerState,fqdn:fqdns}' -o table
+az vm show --subscription 'SafiDb-Pay-as' --resource-group safisana-hosted-apps --name collectra-prod-vm --show-details --query '{name:name,region:location,powerState:powerState,fqdn:fqdns}' -o table
 $vmUser = Read-Host 'Existing authorized Ubuntu SSH username'
 ssh "${vmUser}@safisana-collectra.eastus.cloudapp.azure.com"
 ```
@@ -19,6 +18,7 @@ Use the existing SSH authentication method and verify the host key against your 
 ```bash
 cd /srv/collectra/deploy/production
 docker compose ps
+docker compose images web celery celery-beat
 curl -fsS --max-time 15 -o /dev/null -w 'HQ login HTTP %{http_code}\n' https://safisana-collectra.eastus.cloudapp.azure.com/accounts/login/
 ```
 
@@ -33,6 +33,29 @@ python3 -c 'import json,sys; r=json.load(sys.stdin); print(json.dumps({k:r[k] fo
 ```
 
 Compare to the previous 35 active workers, 12 assigned, and 23 unassigned. Review all unassigned, archived and invalid assignments privately. A current assignment passes when the worker and stable primary site ID agree with the approved roster. To perform that comparison, run the same audit without the summarizer in the private admin session. Report counts of confirmed, missing, invalid, archived and roster mismatches separately. The audit does not change worker assignments or group membership.
+
+Verify that each configured form index has the seven keyword fields used by Submission History.
+
+```bash
+docker compose exec -T web uv run --no-sync python manage.py shell <<'PY'
+import json
+from corehq.apps.es.client import manager
+from corehq.apps.es.const import HQ_FORMS_INDEX_NAME, HQ_FORMS_SECONDARY_INDEX_NAME
+from corehq.apps.locations.submission import LOCATION_SNAPSHOT_FIELDS
+
+indices = list(dict.fromkeys(filter(None, [HQ_FORMS_INDEX_NAME, HQ_FORMS_SECONDARY_INDEX_NAME])))
+checks = []
+for ordinal, index in enumerate(indices, start=1):
+    mapping = manager.index_get_mapping(index, "xform") or {}
+    form = mapping.get("properties", {}).get("form", {}).get("properties", {})
+    fields = form.get("meta", {}).get("properties", {})
+    missing = [field for field in LOCATION_SNAPSHOT_FIELDS
+               if fields.get(field, {}).get("type") != "keyword"]
+    checks.append({"index": ordinal, "invalid_or_missing_fields": missing})
+print(json.dumps(checks))
+raise SystemExit(0 if checks and all(not c["invalid_or_missing_fields"] for c in checks) else 1)
+PY
+```
 
 Use approved existing submissions with expected site codes independently established from the collection evidence. In the Ubuntu terminal, enter one ID and expected site code at a time. For a site-bearing form, success requires project membership, completed processing, an assigned snapshot with schema version 1, and a matching code.
 
@@ -112,12 +135,14 @@ On Ubuntu, list the scheduler and identify the newest backup with a completion m
 systemctl list-timers --all 'collectra-backup@safisana.timer' 'collectra-monitor@safisana.timer'
 systemctl show collectra-backup@safisana.service -p Result -p ExecMainStatus -p ExecMainExitTimestamp
 systemctl show collectra-backup@safisana.timer -p ActiveState -p UnitFileState -p LastTriggerUSec -p NextElapseUSecRealtime
-sudo bash <<'BASH'
+read -r -p 'Approved COLLECTRA_BACKUP_DIR (absolute host path): ' backup_root
+sudo bash -s -- "$backup_root" <<'BASH'
 set -euo pipefail
-root=/srv/collectra-data/backups
+root=$1
+[[ "$root" = /* && -d "$root" ]] || { echo 'FAIL: invalid backup directory'; exit 1; }
 latest=$(
   find "$root" -mindepth 2 -maxdepth 2 -type f -path "$root/safisana-*/SHA256SUMS" -printf '%h\n' |
-    sort | tail -n 1
+    LC_ALL=C sort | tail -n 1
 )
 test -n "$latest" || { echo 'FAIL: no completed backup manifest'; exit 1; }
 cd "$latest"
@@ -126,7 +151,8 @@ sha256sum --strict --check --quiet SHA256SUMS
 shopt -s nullglob
 domain=(data-dump-safisana-*.zip)
 blobs=(*-safisana-blobs*.tar.gz)
-test "${#domain[@]}" -eq 1 && test "${#blobs[@]}" -eq 1
+test "${#domain[@]}" -eq 1 || { echo 'FAIL: expected one domain archive'; exit 1; }
+test "${#blobs[@]}" -eq 1 || { echo 'FAIL: expected one BlobDB archive'; exit 1; }
 for component in "postgres-all.sql.gz" "${domain[0]}" "${blobs[0]}"; do
   test -s "$component"
   awk -v component="$component" '$2 == component || $2 == "./" component { found=1 } END { exit !found }' SHA256SUMS
@@ -147,19 +173,32 @@ BASH
 In PowerShell, discover Azure Recovery Services vaults and inspect a confirmed protected item. If backup is configured under a different subscription or provider, use its approved inventory. Azure VM disk IDs provide the list to compare against the recovery scope.
 
 ```powershell
-az vm show -g safisana-hosted-apps -n collectra-prod-vm --query '{osDisk:storageProfile.osDisk.managedDisk.id,dataDisks:storageProfile.dataDisks[].managedDisk.id}' -o json
-az backup vault list --query '[].{vault:name,resourceGroup:resourceGroup,location:location}' -o table
+az vm show --subscription 'SafiDb-Pay-as' -g safisana-hosted-apps -n collectra-prod-vm --query '{osDisk:storageProfile.osDisk.managedDisk.id,dataDisks:storageProfile.dataDisks[].managedDisk.id}' -o json
+az backup vault list --subscription 'SafiDb-Pay-as' --query '[].{vault:name,resourceGroup:resourceGroup,location:location}' -o table
+$vaultSubscription = Read-Host 'Confirmed vault subscription ID'
 $vault = Read-Host 'Confirmed Recovery Services vault name'
 $vaultRg = Read-Host 'Vault resource group'
-az backup item list -g $vaultRg -v $vault --backup-management-type AzureIaasVM --query "[?properties.friendlyName=='collectra-prod-vm'].{item:name,container:properties.containerName,status:properties.protectionStatus,lastBackup:properties.lastBackupTime}" -o table
+az backup item list --subscription $vaultSubscription -g $vaultRg -v $vault --backup-management-type AzureIaasVM --query "[?properties.friendlyName=='collectra-prod-vm'].{item:name,container:properties.containerName,status:properties.protectionStatus,lastBackup:properties.lastBackupTime}" -o table
 $container = Read-Host 'Exact container name from the protected item'
 $item = Read-Host 'Exact protected item name'
-az backup recoverypoint list -g $vaultRg -v $vault --container-name $container --item-name $item --backup-management-type AzureIaasVM --query 'reverse(sort_by(@, &properties.recoveryPointTime))[:5].{point:name,time:properties.recoveryPointTime,type:properties.recoveryPointType}' -o table
+az backup recoverypoint list --subscription $vaultSubscription -g $vaultRg -v $vault --container-name $container --item-name $item --backup-management-type AzureIaasVM --query 'reverse(sort_by(@, &properties.recoveryPointTime))[:5].{point:name,time:properties.recoveryPointTime,type:properties.recoveryPointType}' -o table
 ```
 
 Record recovery-point UTC time, coverage of data and application volumes, off-host copy verification, and the latest isolated restore result. Checksums verify the artifacts. Recovery readiness also requires a verified restore into an existing approved isolated environment, with the logical archive and matching BlobDB objects, service checks, domain XML checks, and measured recovery time and recovery point. See [production recovery](../deploy/production/README.md) and [final catch-up](safisana-final-catch-up.md).
 
 ## Azure SQL and Power BI
+
+From PowerShell, confirm the existing Azure SQL database and retention policies using the approved reporting subscription.
+
+```powershell
+$sqlSubscription = Read-Host 'Reporting subscription ID'
+$sqlRg = Read-Host 'Azure SQL resource group'
+$sqlServer = Read-Host 'Azure SQL logical server name'
+$sqlDatabase = Read-Host 'Reporting database name'
+az sql db show --subscription $sqlSubscription -g $sqlRg -s $sqlServer -n $sqlDatabase --query '{database:name,status:status,region:location,earliestRestoreDate:earliestRestoreDate}' -o table
+az sql db str-policy show --subscription $sqlSubscription -g $sqlRg -s $sqlServer -n $sqlDatabase -o table
+az sql db ltr-policy show --subscription $sqlSubscription -g $sqlRg -s $sqlServer -n $sqlDatabase -o table
+```
 
 In DBeaver, use the existing read-only account on the authorized reporting database. Confirm the view contract and look for the actual ingestion table and its available correlation and location columns.
 
@@ -193,6 +232,7 @@ ORDER BY s.name, o.name, c.column_id;
 Catalog visibility depends on permissions, and pipelines can rename fields. Confirm the ingestion job, actual field map, source project and last successful watermark with its owner. Substitute the verified identifiers in this sample, then supply the same authorized instance ID checked in HQ. The first query assumes a one-row-per-form landing object. If the table has a different grain, use its documented distinct key.
 
 ```sql
+SET LOCK_TIMEOUT 5000;
 DECLARE @instance_id nvarchar(128) = N'<existing authorized HQ instance ID>';
 
 SELECT COUNT_BIG(*) AS matching_rows,
@@ -220,6 +260,18 @@ FROM dbo.kpi_ops
 WHERE [verified_time_column] >= @from_utc
   AND [verified_time_column] < @to_utc
   AND [verified_site_column] = @site;
+```
+
+Use the existing approved Power BI identity to inspect the model and its refresh history. If Azure CLI lacks delegated read scopes, use the authorized Power BI Service session.
+
+```powershell
+$workspaceId = [guid](Read-Host 'Approved Power BI workspace GUID')
+$datasetId = [guid](Read-Host 'Approved semantic model GUID')
+$pbiResource = 'https://analysis.windows.net/powerbi/api'
+$modelUrl = "https://api.powerbi.com/v1.0/myorg/groups/$workspaceId/datasets/$datasetId"
+az rest --method get --resource $pbiResource --url $modelUrl --query '{id:id,refreshable:isRefreshable}' -o json
+az rest --method get --resource $pbiResource --url "$modelUrl/datasources" --query 'value[].{type:datasourceType}' -o table
+az rest --method get --resource $pbiResource --url ($modelUrl + '/refreshes?$top=10') --query 'value[].{status:status,start:startTime,end:endTime,type:refreshType}' -o table
 ```
 
 In Power BI Service, open the confirmed workspace and semantic model. Inspect lineage, data-source bindings, refresh history and the existing measures without triggering a refresh. For Import, use a successful refresh after the SQL ingestion timestamp. For DirectQuery, check the live report against the same SQL window and filters. Compare one eligible form or its expected aggregate contribution across HQ, landing data, the existing views, and the report. Also compare a closed historical interval against the approved figures. Record refresh time, expected and actual counts, and any unmatched or duplicate records without sharing raw IDs. Escalate missing mappings to the pipeline owner before proposing model or view changes.

@@ -9,6 +9,8 @@ The final export starts after staff synchronize their last CommCare submissions 
 3. Verify a current Collectra backup and its off-host copy. Check the checksum manifest, archive readability, and the Azure recovery point. Restore the logical archive and matching BlobDB archive in an isolated stack, then run the existing health and domain checks. Record the recovery time and point achieved. The restore script rebuilds indexes and is intended for an empty recovery stack.
 4. Rehearse with representative late-arriving forms, existing and new cases, attachments, exact duplicates, divergent IDs, and records already created in Collectra. Disable external notifications and integrations on the rehearsal stack. Confirm the import preserves IDs, server receipt times, case transaction ordering and attachments, and that a retry makes zero unintended changes. Select the production import method only after this rehearsal.
 
+Before scheduling the production write window, record the UTC source watermark and its tie-breaker, the rehearsal manifest checksum, backup age and restore results, and owners for exceptions and reporting. Measure import and reconciliation time during rehearsal against the January 1, 2027 launch window and record the available rollback time. Keep the write window pending while any of that evidence is missing.
+
 ## December 31 synchronization and export
 
 1. Capture a sync confirmation for each worker or device and verify receipt in CommCare. Record any unreachable devices or unsent forms with the owner and disposition. Keep source queues and device data intact.
