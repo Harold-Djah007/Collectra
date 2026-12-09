@@ -184,6 +184,7 @@ jobs:
             corehq/apps/dashboard/tests/test_reopen_requests.py \
             corehq/motech/tests/test_auth.py \
             corehq/apps/receiverwrapper/tests/test_auth.py \
+            corehq/apps/receiverwrapper/tests/test_submissions.py::SubmitFormLocallyTest::test_delayed_submission_preserves_recorded_site_on_retry \
             corehq/apps/api/tests/test_auth.py \
             corehq/blobs/tests/test_blob_import.py \
             corehq/apps/dump_reload/tests/test_sql_data_loader.py \

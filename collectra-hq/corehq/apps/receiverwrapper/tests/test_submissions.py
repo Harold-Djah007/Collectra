@@ -432,6 +432,33 @@ class SubmitFormLocallyTest(TestCase, TestFileMixin):
         cls.project.delete()
         super(SubmitFormLocallyTest, cls).tearDownClass()
 
+    def test_delayed_submission_preserves_recorded_site_on_retry(self):
+        original_id = b'ad38211be256653bceac8e2156475664'
+        source = self.get_xml('simple_form')
+        snapshot_a = (
+            b'<collectra_location_id>ashaiman-id</collectra_location_id>'
+            b'<collectra_location_site_code>ashaiman</collectra_location_site_code>'
+            b'<collectra_location_status>assigned</collectra_location_status>'
+            b'<collectra_location_schema_version>1</collectra_location_schema_version>'
+        )
+        snapshot_b = snapshot_a.replace(b'ashaiman', b'kumasi')
+        offline_form = source.replace(b'</meta>', snapshot_a + b'</meta>')
+        new_form = source.replace(original_id, b'7b705ea56e164a9f899d293275f93842')
+        new_form = new_form.replace(b'</meta>', snapshot_b + b'</meta>')
+
+        new = submit_form_locally(new_form, domain=self.domain)
+        offline = submit_form_locally(offline_form, domain=self.domain)
+        submit_form_locally(offline_form, domain=self.domain)
+
+        normal_ids = XFormInstance.objects.get_form_ids_in_domain_by_state(self.domain, XFormInstance.NORMAL)
+        self.assertCountEqual(normal_ids, [offline.xform.form_id, new.xform.form_id])
+        for result, expected in ((offline, 'ashaiman'), (new, 'kumasi')):
+            stored = XFormInstance.objects.get_form(result.xform.form_id, self.domain)
+            self.assertIn(f'<collectra_location_site_code>{expected}</collectra_location_site_code>'.encode(),
+                          stored.get_xml())
+            self.assertEqual(stored.form_data['meta']['collectra_location_site_code'], expected)
+            self.assertEqual(stored.form_data['meta']['collectra_location_id'], f'{expected}-id')
+
     def test_build_id_as_app_id(self):
         form_xml = self.get_xml('simple_form')
         result = submit_form_locally(form_xml, domain=self.domain, app_id=self.build_id)
