@@ -5,6 +5,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/android-emulator-acceptance.yml'
+      - 'commcare-android/**'
+      - 'commcare-core/**'
 
 permissions:
   contents: read
@@ -16,8 +18,9 @@ concurrency:
 jobs:
   offline-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
+      ANDROID_SERIAL: emulator-5554
       APP_PACKAGE: org.commcare.dalvik.debug
       BASELINE_SHA: ef4a658e13fae0c3b57b75276feb59afaa72c8d7
     steps:
@@ -57,11 +60,25 @@ jobs:
         shell: bash
         run: |
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd --name collectra-offline --package 'system-images;android-29;google_apis;x86_64'
-          nohup emulator -avd collectra-offline -no-window -no-audio -no-boot-anim -no-snapshot \
+          printf 'no\n' | avdmanager create avd --force --name collectra-offline \
+            --package 'system-images;android-29;google_apis;x86_64' --device 'pixel_2'
+          adb start-server
+          emulator -accel-check
+          emulator -avd collectra-offline -port 5554 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -no-metrics \
             > "$RUNNER_TEMP/collectra-emulator.log" 2>&1 &
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 3; done'
-          adb shell input keyevent 82
+          emulator_pid=$!
+          deadline=$((SECONDS + 480))
+          while (( SECONDS < deadline )) && kill -0 "$emulator_pid" 2>/dev/null; do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              adb shell input keyevent 82
+              exit 0
+            fi
+            sleep 3
+          done
+          tail -100 "$RUNNER_TEMP/collectra-emulator.log"
+          adb devices -l
+          exit 1
 
       - name: Verify in-place APK install and offline practice form
         shell: bash

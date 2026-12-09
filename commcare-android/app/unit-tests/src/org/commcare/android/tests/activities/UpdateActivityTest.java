@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.widget.TextView;
 
 import org.commcare.CommCareTestApplication;
@@ -24,6 +25,8 @@ import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowLooper;
 
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.test.core.app.ApplicationProvider;
@@ -54,7 +57,10 @@ public class UpdateActivityTest {
      * Assert that an error is shown and pinned notification is created w/ more details
      */
     @Test
-    public void invalidUpdateTest() {
+    public void invalidUpdateTest() throws ExecutionException, InterruptedException, TimeoutException {
+        ConnectivityManager connectivity = ApplicationProvider.getApplicationContext()
+                .getSystemService(ConnectivityManager.class);
+        Shadows.shadowOf(connectivity).setActiveNetworkInfo(null);
         String invalidUpdateReference =
                 "jr://resource/commcare-apps/update_tests/invalid_suite_update/profile.ccpr";
 
@@ -84,11 +90,9 @@ public class UpdateActivityTest {
         referenceIntent.putExtra(InstallArchiveActivity.ARCHIVE_JR_REFERENCE, invalidUpdateReference);
         shadowActivity.receiveResult(shadowActivity.getNextStartedActivity(), AppCompatActivity.RESULT_OK,
                 referenceIntent);
-        try {
-            UpdateTask.getRunningInstance().get();
-        } catch (ExecutionException | InterruptedException e) {
-            throw new RuntimeException("Update failed due to " + e.getMessage(), e);
-        }
+        UpdateTask localUpdate = UpdateTask.getRunningInstance();
+        assertNotNull(localUpdate);
+        localUpdate.get(10, TimeUnit.SECONDS);
         ShadowLooper.idleMainLooper();
 
         // assert that we get the right error message

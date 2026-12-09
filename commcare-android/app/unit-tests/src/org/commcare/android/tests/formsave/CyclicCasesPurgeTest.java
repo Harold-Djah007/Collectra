@@ -1,6 +1,7 @@
 package org.commcare.android.tests.formsave;
 
 import static org.commcare.android.database.user.models.FormRecord.STATUS_QUARANTINED;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -21,14 +22,15 @@ import org.commcare.dalvik.R;
 import org.commcare.engine.cases.CaseUtils;
 import org.commcare.models.AndroidSessionWrapper;
 import org.commcare.session.CommCareSession;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.android.util.concurrent.InlineExecutorService;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowLooper;
-
-import java.util.concurrent.TimeUnit;
+import org.robolectric.shadows.ShadowPausedAsyncTask;
 
 /**
  * Test Scenarios related to cyclic case relationships encountered during the case purge process.
@@ -37,12 +39,23 @@ import java.util.concurrent.TimeUnit;
 @Config(application = CommCareTestApplication.class)
 @RunWith(AndroidJUnit4.class)
 public class CyclicCasesPurgeTest {
+    private InlineExecutorService executor;
 
     @Before
     public void setup() {
         TestAppInstaller.installAppAndLogin(
                 "jr://resource/commcare-apps/cyclic_case_purge/profile.ccpr",
                 "test", "123");
+        executor = new InlineExecutorService();
+        ShadowPausedAsyncTask.overrideExecutor(executor);
+    }
+
+    @After
+    public void tearDown() {
+        ShadowPausedAsyncTask.overrideExecutor(null);
+        if (executor != null) {
+            executor.shutdownNow();
+        }
     }
 
     @Test
@@ -57,43 +70,20 @@ public class CyclicCasesPurgeTest {
         // Completes a form that create a cycle in case indices
         FormEntryActivity formEntryActivity = ActivityLaunchUtils.launchFormEntry();
         View finishButton = formEntryActivity.findViewById(R.id.nav_btn_finish);
-        finishButton.performClick();
-        
-        // Wait for async form save task to complete and dialog to be created
-        ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
+        assertNotNull(finishButton);
+        assertTrue(finishButton.performClick());
         ShadowLooper.idleMainLooper();
-        
-        // Retry mechanism to handle async timing issues
-        Dialog latestDialog = null;
-        TextView messageView = null;
-        for (int attempt = 0; attempt < 5; attempt++) {
-            latestDialog = ShadowDialog.getLatestDialog();
-            if (latestDialog != null && latestDialog.getWindow() != null) {
-                messageView = latestDialog.getWindow().getDecorView().findViewById(R.id.dialog_message);
-                if (messageView != null) {
-                    break;
-                }
-            }
-            // Run additional looper tasks and wait
-            ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
-            ShadowLooper.idleMainLooper();
-            try {
-                Thread.sleep(TimeUnit.MILLISECONDS.toMillis(100));
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
-            }
-        }
 
-        // verify that form save results into an error
+        Dialog latestDialog = ShadowDialog.getLatestDialog();
         assertNotNull(latestDialog);
         assertTrue(latestDialog.isShowing());
 
-        assertNotNull("Dialog message view should be available", messageView);
-        String message = messageView.getText().toString();
-        assert message.contentEquals(formEntryActivity.getString(R.string.invalid_case_graph_error));
-
-        // Verify that the form record was quarantined
-        CommCareApplication.instance().getCurrentSessionWrapper().getFormRecord().getStatus().contentEquals(STATUS_QUARANTINED);
+        TextView messageView = latestDialog.findViewById(R.id.dialog_message);
+        assertNotNull(messageView);
+        assertEquals(formEntryActivity.getString(R.string.invalid_case_graph_error),
+                messageView.getText().toString());
+        assertEquals(STATUS_QUARANTINED,
+                CommCareApplication.instance().getCurrentSessionWrapper().getFormRecord().getStatus());
 
         // Verify that the normal purge succeeds without error
         try {
