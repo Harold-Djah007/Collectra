@@ -9,10 +9,10 @@ Target launch is January 1, 2027. Check [the handover](DEVELOPMENT_HANDOVER.md) 
 - [x] Verify #35 at `ad41352e` with the full unit suite, lint, debug APK build, and API 29 emulator. Verify saved-form and queue preservation with synthetic data.
 - [x] Publish read-only launch verification and the December 31 catch-up procedure in draft #36.
 - [x] Verify draft #37 locally and in hosted checks. Test the pre-import project guard with matching, mismatched, and incomplete synthetic recovery archives.
+- [x] Verify the #34 receiver regression at `5618bebf` using real synthetic worker reassignment and a replay of the delayed submission.
 
 ## In progress
 
-- [ ] Verify the #34 receiver regression using real synthetic worker reassignment. Record the rerun separately from the earlier receiver and performance checkpoint.
 - [ ] Run the synthetic emulator-to-HQ offline, reassignment, in-place resource update, and retry scenario. Capture evidence by app build and submission instance ID.
 - [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
 
