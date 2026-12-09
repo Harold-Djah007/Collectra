@@ -207,6 +207,19 @@ FROM [verified_schema].[verified_form_landing_table]
 WHERE [instance_id] = @instance_id;
 ```
 
-For each reporting view, compare the submission's expected contribution at the view's existing grain. Use a bounded date and site filter selected from the catalog results. Preserve the current KPI definitions and record whether each view uses historical recorded location, current location, or neither. Perform a similar check for a legacy submission with no snapshot.
+For each reporting view, compare the submission's expected contribution at the view's existing grain. Substitute the verified time and site columns and repeat for `dbo.kpi_ops_hori`. Use the view's documented reporting timezone and grain. Where a view exposes an approved aggregate value, compare that measure alongside the row count. Preserve the current KPI definitions and record whether each view uses historical recorded location, current location, or neither. Perform a similar check for a legacy submission with no snapshot.
+
+```sql
+SET LOCK_TIMEOUT 5000;
+DECLARE @from_utc datetime2(0) = '2026-12-08T00:00:00';
+DECLARE @to_utc   datetime2(0) = '2026-12-09T00:00:00';
+DECLARE @site nvarchar(128) = N'<approved reporting site key>';
+
+SELECT COUNT_BIG(*) AS rows_at_existing_view_grain
+FROM dbo.kpi_ops
+WHERE [verified_time_column] >= @from_utc
+  AND [verified_time_column] < @to_utc
+  AND [verified_site_column] = @site;
+```
 
 In Power BI Service, open the confirmed workspace and semantic model. Inspect lineage, data-source bindings, refresh history and the existing measures without triggering a refresh. For Import, use a successful refresh after the SQL ingestion timestamp. For DirectQuery, check the live report against the same SQL window and filters. Compare one eligible form or its expected aggregate contribution across HQ, landing data, the existing views, and the report. Also compare a closed historical interval against the approved figures. Record refresh time, expected and actual counts, and any unmatched or duplicate records without sharing raw IDs. Escalate missing mappings to the pipeline owner before proposing model or view changes.
