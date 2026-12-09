@@ -6,14 +6,13 @@ Target launch is January 1, 2027. Check [the handover](DEVELOPMENT_HANDOVER.md) 
 
 - [x] Carry forward the merged location capture implementation and email branding. Preserve the verified 40-form compilation checkpoint.
 - [x] Reconcile the HQ rebuild and validation-cache candidates in draft #34. Run the focused CI suite, synthetic timing, and delayed-submission/retry check.
-- [x] Verify the earlier #35 Android checkpoint with a full unit suite and an API 29 emulator using synthetic data. Add and locally verify the saved-form and queue preservation regression on the newer head.
+- [x] Verify #35 at `ad41352e` with the full unit suite, lint, debug APK build, and API 29 emulator. Verify saved-form and queue preservation with synthetic data.
 - [x] Publish read-only launch verification and the December 31 catch-up procedure in draft #36.
-- [x] Test the pre-import project guard with matching, mismatched, and incomplete synthetic recovery archives in draft #37.
+- [x] Verify draft #37 locally and in hosted checks. Test the pre-import project guard with matching, mismatched, and incomplete synthetic recovery archives.
 
 ## In progress
 
-- [ ] Record the hosted Android suite and emulator conclusions for the latest #35 head. Reproduce any failure on the same revision and keep the draft open.
-- [ ] Record the latest #37 hosted production validation results. Keep full application recovery separate from the archive preflight test.
+- [ ] Verify the #34 receiver regression using real synthetic worker reassignment. Record the rerun separately from the earlier receiver and performance checkpoint.
 - [ ] Run the synthetic emulator-to-HQ offline, reassignment, in-place resource update, and retry scenario. Capture evidence by app build and submission instance ID.
 - [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
 
