@@ -190,7 +190,7 @@ Record the UTC recovery point, coverage of data and application volumes, and the
 
 ## Azure SQL and Power BI
 
-The existing Power BI semantic model serves CommCare. Preserve its connection, refresh schedule, and historical reports. Use approved read-only access to verify the Collectra landing table and reporting views before December 31. The separate Collectra semantic model is scheduled for December 31. Run the Power BI model checks below against Collectra once that model exists. Use the CommCare model only to establish the historical baseline.
+Reuse the existing Power BI semantic model and reports for the December 31 cutover. Before cutover, identify the exact source tables or views the model queries. Use approved read-only SQL access to check the Collectra landing data against the columns, types, keys, dates, and filters the model expects. If the current reporting objects can serve that data, retain the existing Power BI connection and refresh schedule. If mappings are required, rehearse them in isolation and review the rollback before an approved production change. Preserve CommCare history through the agreed cutoff and verify that any overlapping submissions are counted once. Compare a closed CommCare reporting period before and after the switch.
 
 From PowerShell, confirm the existing Azure SQL database and retention policies using the approved reporting subscription.
 

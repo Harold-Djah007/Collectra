@@ -32,8 +32,8 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
-- [ ] Before December 31, use approved read-only Azure SQL access to verify the Collectra landing table, reporting views, and the expected contribution of one authorized existing HQ submission.
-- [ ] On December 31, create a separate Collectra semantic model in the approved Power BI workspace. Trace the same authorized submission through Azure SQL ingestion, the confirmed reporting views, and Power BI. Record the refresh or query mode and reconcile a closed CommCare reporting period against its baseline.
+- [ ] Before December 31, identify the Azure SQL objects the existing Power BI model queries. Use approved read-only access to compare the Collectra landing data against the columns, types, keys, and filters the model expects. Trace an authorized existing HQ submission to SQL and capture a closed CommCare reporting period as the baseline.
+- [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.
 - [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
