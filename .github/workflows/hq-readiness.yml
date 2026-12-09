@@ -164,6 +164,10 @@ jobs:
             corehq/apps/hqmedia/tests/test_apply_menu_icon_manifest.py \
             corehq/apps/hqmedia/tests/test_export_menu_icon_inventory.py \
             corehq/apps/app_manager/tests/test_install_codes.py \
+            corehq/apps/app_manager/tests/test_apps.py::AppManagerTest::test_rebuild_unchanged_app_creates_an_unreleased_version \
+            corehq/apps/app_manager/tests/test_release_build_lock.py \
+            corehq/apps/app_manager/tests/test_release_validation_cache.py \
+            corehq/apps/formplayer_api/tests/test_form_validation.py \
             corehq/apps/app_manager/tests/test_excel_form_builder.py \
             corehq/apps/app_manager/tests/test_xlsform_metadata.py \
             corehq/apps/app_manager/tests/test_form_readiness.py \
