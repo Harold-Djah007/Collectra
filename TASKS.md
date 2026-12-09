@@ -1,6 +1,6 @@
 # Collectra launch tasks
 
-The official launch date is December 31, 2026. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
+Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions, runs, and launch-date discrepancy. Update the status alongside the evidence.
 
 ## Complete at the recorded checkpoint
 
@@ -12,12 +12,18 @@ The official launch date is December 31, 2026. Check [the handover](DEVELOPMENT_
 - [x] Verify the #34 receiver regression at `5618bebf` using real synthetic worker reassignment and a replay of the delayed submission.
 - [x] Merge the four draft heads locally for a combined check and verify the 36 production-tooling tests, deployment shell syntax, and Compose configuration.
 
+- [x] Publish and reconcile the persistent cross-workspace handover in draft #36.
+
 ## In progress
 
-- [ ] Run the synthetic emulator-to-HQ offline, reassignment, in-place resource update, and retry scenario. Capture evidence by app build and submission instance ID.
+- [ ] Update and publish the handover and task list after each meaningful development milestone until the project is complete.
+
+- [ ] Run the synthetic emulator-to-HQ offline, reassignment, in-place resource update, and retry scenario. Capture evidence by app build and submission instance ID. This needs an approved isolated HQ receiver and two synthetic location-enabled releases reachable from the emulator.
 - [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
 
 ## Waiting for authorized evidence or the cutover window
+
+- [ ] Confirm the official launch date and UTC sync cutoff before launch-dependent work.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
 - [ ] Trace the same approved submission through Azure SQL ingestion, `dbo.kpi_ops`, `dbo.kpi_ops_hori`, and Power BI. Record the refresh or query mode and preserve historical figures.
