@@ -64,3 +64,32 @@ class SubmissionManifestReconciliationTest(unittest.TestCase):
                 result = self.compare(rows, [])
                 self.assertEqual(result.returncode, 1)
                 self.assertEqual(result.stdout, "")
+
+    def test_raw_exports_compare_attachment_contents_and_ignore_receipt_metadata(self):
+        source = self.path / "source"
+        target = self.path / "target"
+        for root, attachments, receipt in (
+            (source, ["photo.jpg", "form.xml"], "source-time"),
+            (target, ["form.xml", "photo.jpg"], "target-time"),
+        ):
+            form = root / "same-id"
+            form.mkdir(parents=True)
+            (form / "metadata.json").write_text(json.dumps({"attachments": attachments, "received_on": receipt}))
+            (form / "form.xml").write_bytes(b"<form/>")
+            (form / "photo.jpg").write_bytes(b"synthetic-image")
+
+        command = [sys.executable, SCRIPT, "--raw-exports", source, target]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["counts"]["equivalent"], 1)
+
+        photo = target / "same-id" / "photo.jpg"
+        photo.write_bytes(b"different-image")
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)["counts"]["conflicting"], 1)
+
+        photo.unlink()
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")

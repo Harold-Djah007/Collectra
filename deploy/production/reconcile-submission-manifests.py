@@ -3,6 +3,7 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -24,6 +25,41 @@ def read_manifest(path):
             if instance_id in manifest:
                 raise ValueError(f"{path}: duplicate instance ID at line {rows.line_num}")
             manifest[instance_id] = fingerprint.lower()
+    return manifest
+
+
+def read_raw_export(path):
+    manifest = {}
+    for form in path.iterdir():
+        metadata = form / "metadata.json"
+        if form.is_symlink() or not form.is_dir() or metadata.is_symlink() or not metadata.is_file():
+            raise ValueError(f"{path}: each entry must be a form directory with metadata.json")
+        data = json.loads(metadata.read_text(encoding="utf-8"))
+        attachments = data.get("attachments") if isinstance(data, dict) else None
+        if not isinstance(attachments, list) or any(
+            not isinstance(name, str) or not name or Path(name).name != name
+            or name in {".", "..", "metadata.json"} for name in attachments
+        ):
+            raise ValueError(f"{path}: invalid attachment list")
+        names = set(attachments)
+        if len(names) != len(attachments):
+            raise ValueError(f"{path}: duplicate attachment name")
+        names.add("form.xml")
+        if {entry.name for entry in form.iterdir()} != names | {"metadata.json"}:
+            raise ValueError(f"{path}: attachment or form XML inventory does not match metadata")
+
+        fingerprints = {}
+        for name in sorted(names):
+            attachment = form / name
+            if attachment.is_symlink() or not attachment.is_file():
+                raise ValueError(f"{path}: form XML and attachments must be regular files")
+            digest = hashlib.sha256()
+            with attachment.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            fingerprints[name] = digest.hexdigest()
+        fingerprint_json = json.dumps(fingerprints, separators=(",", ":"), sort_keys=True)
+        manifest[form.name] = hashlib.sha256(fingerprint_json.encode()).hexdigest()
     return manifest
 
 
@@ -55,12 +91,14 @@ def main():
     parser.add_argument("source", type=Path, help="Approved source delta")
     parser.add_argument("before", type=Path, help="Complete target inventory at the start of the write window")
     parser.add_argument("--after", type=Path, help="Complete target inventory after the import")
+    parser.add_argument("--raw-exports", action="store_true", help="Compare directories from export_domain_forms_raw")
     parser.add_argument("--include-ids", action="store_true", help="Include instance IDs in the private report")
     args = parser.parse_args()
+    read = read_raw_export if args.raw_exports else read_manifest
     try:
-        source = read_manifest(args.source)
-        before = read_manifest(args.before)
-        after = read_manifest(args.after) if args.after else None
+        source = read(args.source)
+        before = read(args.before)
+        after = read(args.after) if args.after else None
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Invalid manifest: {error}\n")
 
