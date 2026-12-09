@@ -39,15 +39,29 @@ case "$archive_path" in
         ;;
 esac
 
-python3 - "$archive_path" <<'PY'
+python3 - "$archive_path" "$domain" <<'PYZIP'
+import gzip
+import json
 import sys
 import zipfile
 
-with zipfile.ZipFile(sys.argv[1]) as archive:
-    damaged = archive.testzip()
-    if damaged is not None:
-        raise SystemExit(f"Corrupt ZIP member: {damaged}")
-PY
+archive_path, expected_domain = sys.argv[1:]
+try:
+    with zipfile.ZipFile(archive_path) as archive:
+        damaged = archive.testzip()
+        if damaged is not None:
+            raise SystemExit(f"Corrupt ZIP member: {damaged}")
+        if archive.namelist().count("domain.gz") != 1:
+            raise SystemExit("Logical backup must contain exactly one domain.gz member.")
+        with archive.open("domain.gz") as member:
+            with gzip.open(member, "rt", encoding="utf-8") as domain_stream:
+                archived_domain = json.load(domain_stream)
+except (OSError, EOFError, ValueError, zipfile.BadZipFile):
+    raise SystemExit("Unable to read the project in the logical backup.")
+
+if not isinstance(archived_domain, dict) or archived_domain.get("name") != expected_domain:
+    raise SystemExit("Logical backup project does not match the confirmed restore domain.")
+PYZIP
 container_path="/backups/${archive_path#"$backup_root"/}"
 backup_directory="$(dirname "$archive_path")"
 blob_archive="$(

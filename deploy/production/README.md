@@ -152,8 +152,9 @@ COLLECTRA_RESTORE_CONFIRM=safisana \
   /srv/collectra/backups/data-dump-safisana-YYYY-MM-DDTHHMMSSZ.zip
 ```
 
-The restore stops if the domain BlobDB archive is missing and imports those
-objects before loading their metadata. It then rebuilds the derived
+The restore checks that the logical ZIP names the confirmed project before
+importing any objects. It requires the matching domain BlobDB archive and
+imports those objects before loading their metadata. It then rebuilds the derived
 Elasticsearch indexes from the restored source data; this can take several
 minutes and must be allowed to finish. Do not use `--force` when loading the
 initial checkpoint. After the restore, run `./healthcheck.sh` and
