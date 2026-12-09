@@ -6,7 +6,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 
 from corehq.apps.app_manager.dbaccessors import get_apps_in_domain
-from corehq.apps.app_manager.form_pages import upgrade_form_pages
+from corehq.apps.app_manager.form_pages import upgrade_form_pages, unwrap_presentation_pages
 from corehq.apps.app_manager.util import save_xform
 from corehq.apps.app_manager.xform import XForm, validate_xform
 
@@ -38,14 +38,16 @@ class Command(BaseCommand):
                         revised, detail = upgrade_form_pages(source)
                     except ValueError as error:
                         raise CommandError(f'{app.name} / {form.name}: {error}') from error
+                    editable = unwrap_presentation_pages(revised)
+                    changed = editable != source or getattr(form, 'collectra_page_size', None) != 4
                     report.append({'app_id': app._id, 'app': app.name, 'form_id': form.unique_id,
-                                   'form': form.name, 'changed': revised != source, **detail})
-                    if revised != source:
+                                   'form': form.name, 'changed': changed, **detail})
+                    if changed:
                         if apply:
                             wrapped = XForm(revised)
                             wrapped.strip_vellum_ns_attributes()
                             validate_xform(wrapped.render())
-                        changes.append((form, source, revised))
+                        changes.append((form, source, editable))
             plan.append((app, changes))
         (directory / 'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
         if apply:
@@ -60,6 +62,7 @@ class Command(BaseCommand):
                     with (app_dir / (form.unique_id + '.xml')).open('xb') as backup:
                         backup.write(source)
                     save_xform(app, form, revised)
+                    form.collectra_page_size = 4
                 app.save()
                 for form, _, revised in changes:
                     if app.fetch_attachment(form.unique_id + '.xml') != revised:

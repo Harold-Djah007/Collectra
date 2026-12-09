@@ -10,6 +10,7 @@ x-hq-environment: &hq-environment
   CUSTOMSETTINGS: deployment.production.localsettings
   COLLECTRA_HOST: ${COLLECTRA_HOST:?COLLECTRA_HOST is required}
   COLLECTRA_MIN_FREE_DISK_GB: ${COLLECTRA_MIN_FREE_DISK_GB:-10}
+  COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION: ${COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION:-1}
   COLLECTRA_ADMIN_EMAIL: ${COLLECTRA_ADMIN_EMAIL:?COLLECTRA_ADMIN_EMAIL is required}
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?DJANGO_SECRET_KEY is required}
   POSTGRES_HOST: postgres
@@ -302,7 +303,7 @@ services:
       start_period: 30s
 
   minio:
-    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
+    image: ${COLLECTRA_MINIO_IMAGE:-minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e}
     restart: unless-stopped
     logging: *service-logging
     command: server --address :9980 --console-address :9981 /data

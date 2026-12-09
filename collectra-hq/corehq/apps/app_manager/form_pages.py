@@ -9,7 +9,62 @@ NS = {'x': X, 'h': 'http://www.w3.org/1999/xhtml'}
 CONTROLS = {'input', 'select', 'select1', 'upload', 'trigger', 'secret', 'range'}
 
 
-def upgrade_form_pages(source, page_size=4):
+def unwrap_presentation_pages(source):
+    """Keep anonymous display-only pages out of the editable Vellum source.
+
+    Vellum expects groups to have data nodes. Anonymous groups can cause its
+    serializer to drop their descendant data nodes and binds on the next save.
+    Referenced groups and repeats must keep their original data structure.
+    """
+    root = etree.fromstring(source, etree.XMLParser(resolve_entities=False, no_network=True))
+    body = root.find('h:body', NS)
+    changed = False
+    if body is not None:
+        for page in reversed(body.xpath('.//x:group[@appearance="field-list"]', namespaces=NS)):
+            if set(page.attrib) != {'appearance'}:
+                continue
+            parent = page.getparent()
+            index = parent.index(page)
+            for child in list(page):
+                parent.insert(index, child)
+                index += 1
+            parent.remove(page)
+            changed = True
+    return etree.tostring(root, encoding='utf-8', xml_declaration=True) if changed else source
+
+
+def missing_question_paths(source):
+    """Find simple absolute question references absent from the primary instance."""
+    if not source.strip():
+        return []
+    try:
+        root = etree.fromstring(source, etree.XMLParser(resolve_entities=False, no_network=True))
+    except etree.XMLSyntaxError:
+        # Existing XML parsing/validation owns malformed drafts.
+        return []
+    instance = root.find('.//x:model/x:instance', NS)
+    body = root.find('h:body', NS)
+    if instance is None or not len(instance) or body is None:
+        return []
+    data = instance[0]
+    prefix = '/' + etree.QName(data).localname + '/'
+    missing = []
+    for control in body.iter():
+        if not isinstance(control.tag, str) or etree.QName(control).localname not in CONTROLS:
+            continue
+        path = control.get('ref', '')
+        if not path.startswith(prefix) or not re.fullmatch(r'(?:/[A-Za-z_][\w.-]*)+', path):
+            continue
+        nodes = [data]
+        for segment in path.split('/')[2:]:
+            nodes = [child for node in nodes for child in node
+                     if isinstance(child.tag, str) and etree.QName(child).localname == segment]
+        if not nodes and path not in missing:
+            missing.append(path)
+    return missing
+
+
+def upgrade_form_pages(source, page_size=4, add_other=True):
     if page_size not in (3, 4):
         raise ValueError('Page size must be three or four')
     root = etree.fromstring(source, etree.XMLParser(resolve_entities=False, no_network=True))
@@ -23,7 +78,7 @@ def upgrade_form_pages(source, page_size=4):
     added = []
     warnings = []
     changed = False
-    for control in list(body.xpath('.//x:select | .//x:select1', namespaces=NS)):
+    for control in list(body.xpath('.//x:select | .//x:select1', namespaces=NS)) if add_other else []:
         path = control.get('ref')
         if not path or not path.startswith('/' + etree.QName(data).localname + '/'):
             warnings.append('Choice control without a supported absolute data path')

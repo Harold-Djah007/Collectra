@@ -243,6 +243,8 @@ class FormBase(DocumentSchema):
     xmlns = StringProperty()
     version = IntegerProperty()
     source = FormSource()
+    # Display-only pages are generated for the runtime, never stored in Vellum.
+    collectra_page_size = IntegerProperty()
     validation_cache = CachedStringProperty(
         lambda self: "cache-%s-%s-validation" % (self.get_app().get_id, self.unique_id)
     )
@@ -424,7 +426,11 @@ class FormBase(DocumentSchema):
     def render_xform(self, build_profile_id=None):
         xform = XForm(self.source, domain=self.get_app().domain)
         self.add_stuff_to_xform(xform, build_profile_id)
-        return xform.render()
+        rendered = xform.render()
+        if self.collectra_page_size in (3, 4):
+            from corehq.apps.app_manager.form_pages import upgrade_form_pages
+            rendered, _ = upgrade_form_pages(rendered, self.collectra_page_size, add_other=False)
+        return rendered
 
     def cached_get_questions(self):
         """

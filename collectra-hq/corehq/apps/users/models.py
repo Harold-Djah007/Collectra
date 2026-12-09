@@ -1222,6 +1222,10 @@ class CouchUser(Document, DjangoUserMixin, IsMemberOfMixin, EulaMixin):
             session_data['commcare_location_ids'] = user_location_data(self.get_location_ids(domain))
             session_data['commcare_primary_case_sharing_id'] = location_id
 
+        if getattr(settings, 'COLLECTRA_CAPTURE_ORGANIZATIONAL_LOCATION', False):
+            from corehq.apps.locations.submission import get_location_session_snapshot
+            session_data.update(get_location_session_snapshot(self, domain))
+
         return session_data
 
     def get_owner_ids(self, domain):
@@ -2856,11 +2860,11 @@ class Invitation(models.Model):
             if domain_request is None:
                 text_content = render_to_string("domain/email/domain_invite.txt", params)
                 html_content = render_to_string("domain/email/bootstrap3/domain_invite.html", params)
-                subject = _('Invitation from %s to join CommCareHQ') % inviter.formatted_name
+                subject = _('Invitation from %s to join Collectra') % inviter.formatted_name
             else:
                 text_content = render_to_string("domain/email/domain_request_approval.txt", params)
                 html_content = render_to_string("domain/email/domain_request_approval.html", params)
-                subject = _('Request to join CommCareHQ approved')
+                subject = _('Request to join Collectra approved')
         send_html_email_async.delay(subject, self.email, html_content,
                                     text_content=text_content,
                                     cc=[inviter.get_email()],

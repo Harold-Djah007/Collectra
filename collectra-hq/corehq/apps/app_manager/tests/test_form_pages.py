@@ -1,10 +1,15 @@
 from lxml import etree
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
+from unmagic import fixture
 
-from corehq.apps.app_manager.form_pages import NS, upgrade_form_pages
+from corehq.apps.app_manager.form_pages import (
+    NS, missing_question_paths, upgrade_form_pages, unwrap_presentation_pages,
+)
 
 
 def form(body, binds='', data='<kind/><a/><b/><c/><d/>'):
@@ -17,6 +22,65 @@ def form(body, binds='', data='<kind/><a/><b/><c/><d/>'):
 def choice():
     return ('<select1 ref="/data/kind"><label>Kind</label>'
             '<item><label>Other</label><value>different</value></item></select1>')
+
+
+def test_editable_source_preserves_data_and_binds_without_anonymous_pages():
+    source = form('<group appearance="field-list"><input ref="/data/a"/></group>',
+                  '<bind nodeset="/data/a" type="xsd:string"/>')
+    editable = unwrap_presentation_pages(source)
+    root = etree.fromstring(editable)
+    assert root.xpath('//x:instance/*/*[local-name()="a"]', namespaces=NS)
+    assert root.xpath('//x:bind[@nodeset="/data/a"]', namespaces=NS)
+    assert root.xpath('/h:html/h:body/x:input[@ref="/data/a"]', namespaces=NS)
+    assert unwrap_presentation_pages(editable) == editable
+
+
+def test_referenced_pages_and_logic_are_not_unwrapped():
+    source = form('<group ref="/data" appearance="field-list" relevant="true()">'
+                  '<input ref="/data/a"/></group>')
+    assert unwrap_presentation_pages(source) == source
+
+
+def test_missing_question_nodes_are_reported_without_namespace_assumptions():
+    assert missing_question_paths(form('<input ref="/data/a"/><input ref="/data/missing"/>')) == [
+        '/data/missing',
+    ]
+    assert missing_question_paths(form('<input ref="/data/a"/>', data='')) == ['/data/a']
+
+
+def test_runtime_paging_does_not_add_new_answer_fields():
+    source = form(choice() + '<input ref="/data/a"/>')
+    runtime, report = upgrade_form_pages(source, add_other=False)
+    assert report['other_fields_added'] == []
+    assert b'kind_other' not in runtime
+    assert etree.fromstring(runtime).xpath('//x:group[@appearance="field-list"]', namespaces=NS)
+
+
+def test_save_refuses_missing_nodes_before_mutating_form():
+    from corehq.apps.app_manager.util import save_xform
+    from corehq.apps.app_manager.exceptions import XFormException
+    target = Mock()
+    with pytest.raises(XFormException, match='missing data fields'):
+        save_xform(Mock(), target, form('<input ref="/data/a"/>', data=''))
+    target.assert_not_called()
+    assert 'source' not in target.__dict__
+
+
+@pytest.mark.parametrize(('existing_page_size', 'expected_page_size'), [(None, 4), (3, 3)])
+def test_save_keeps_mobile_page_wrappers_out_of_editable_source(existing_page_size, expected_page_size):
+    from corehq.apps.app_manager.util import save_xform
+
+    source = form('<group appearance="field-list"><input ref="/data/a"/></group>')
+    target = Mock(collectra_page_size=existing_page_size)
+    target.is_registration_form.return_value = False
+    app = Mock(domain='test')
+    app.get_xmlns_map.return_value = {}
+
+    saved = save_xform(app, target, source)
+
+    assert saved == unwrap_presentation_pages(source)
+    assert target.source == saved.decode()
+    assert target.collectra_page_size == expected_page_size
 
 
 def test_other_uses_actual_choice_value_and_keeps_data_paths():
@@ -92,9 +156,16 @@ def test_other_stays_on_same_page_as_choice_at_boundary():
     assert select.getparent() is other.getparent()
 
 
-def test_failed_preflight_never_saves_application(tmp_path):
+@fixture
+def form_page_directory():
+    with TemporaryDirectory() as directory:
+        yield Path(directory)
+
+
+def test_failed_preflight_never_saves_application():
     from corehq.apps.app_manager.management.commands.update_form_pages import Command
 
+    tmp_path = form_page_directory()
     target = SimpleNamespace(unique_id='form-id', form_type='module_form', name={'en': 'Test'})
     app = Mock()
     app.name, app._id = 'Test', 'app-id'
@@ -109,9 +180,10 @@ def test_failed_preflight_never_saves_application(tmp_path):
     assert not (tmp_path / 'app-id').exists()
 
 
-def test_preview_never_saves_or_requires_form_engine(tmp_path):
+def test_preview_never_saves_or_requires_form_engine():
     from corehq.apps.app_manager.management.commands.update_form_pages import Command
 
+    tmp_path = form_page_directory()
     target = SimpleNamespace(unique_id='form-id', form_type='module_form', name={'en': 'Test'})
     app = Mock()
     app.name, app._id = 'Test', 'app-id'

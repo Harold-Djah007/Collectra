@@ -55,6 +55,12 @@ def scrub_form_meta(form_id, form_data):
                 logging.error('form %s contains a poorly structured meta block.'
                               'this might cause data display problems.')
         if isinstance(meta_block, dict):
+            from corehq.apps.locations.submission import LOCATION_SNAPSHOT_FIELDS
+            for field in LOCATION_SNAPSHOT_FIELDS:
+                if field in meta_block:
+                    # CommCare extension namespaces produce #text/@xmlns objects
+                    # in raw XML conversion. Expose stable scalar API/export fields.
+                    meta_block[field] = _get_text_attribute(meta_block[field]) or ''
             for key in list(meta_block):
                 if key in property_map and property_map[key] not in meta_block:
                     meta_block[property_map[key]] = meta_block[key]
