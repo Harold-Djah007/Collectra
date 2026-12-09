@@ -93,7 +93,7 @@ PY
 unset CHECK_FORM_ID CHECK_SITE_CODE
 ```
 
-A legacy or pre-update form can legitimately have blank snapshot metadata. Do not infer its historical site from the current roster. Use an Android emulator, an isolated HQ receiver, and synthetic releases for the location acceptance check. Install the older release, sync a worker at site A, and save an incomplete form and a completed unsent form offline. Apply the replacement release in place. Reassign the worker to site B, sync, and submit the reopened draft. Verify both old forms record site A, one new form records site B, and each instance ID has exactly one accepted submission. Confirm synced cases and draft answers survive the upgrade. Record the APK and both HQ build versions with the test results.
+A legacy or pre-update form can legitimately have blank snapshot metadata. Do not infer its historical site from the current roster. Use an Android emulator, an isolated HQ receiver, and two synthetic HQ releases that both capture location for the acceptance check. Install the older release, sync a worker at site A, and save an incomplete form and a completed unsent form offline. Apply the replacement release in place. Reassign the worker to site B, sync, and submit the reopened draft. Verify both old forms record site A, one new form records site B, and each instance ID has exactly one accepted submission. Confirm synced cases and draft answers survive the upgrade. Record the APK and both HQ build versions with the test results.
 
 ## Effective email configuration
 
