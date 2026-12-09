@@ -1,6 +1,6 @@
 # Safisana final CommCare catch-up
 
-The final export starts after staff synchronize their last CommCare submissions on December 31, 2026. Collectra is scheduled for official use on January 1, 2027. The Safisana lead confirms the operational cutoff, its UTC equivalent, and any late-sync decision before the migration operator closes the export window.
+Collectra is scheduled for official use on December 31, 2026. The final export starts after staff synchronize their last CommCare submissions. The Safisana lead confirms the sync cutoff, launch time, their UTC equivalents, and how to handle late syncs. Set the cutoff early enough to complete the rehearsed import and reconciliation before launch.
 
 ## Before December 31
 
@@ -9,7 +9,7 @@ The final export starts after staff synchronize their last CommCare submissions 
 3. Verify a current Collectra backup and record the status of existing off-host protection. Check the checksum manifest, archive readability, and any existing Azure recovery point. Carry forward the earlier PostgreSQL restore result and complete the full recovery check in an approved isolated stack with the logical archive and matching BlobDB archive. Run the existing health and domain checks and record the recovery time and point achieved. The restore script rebuilds indexes and is intended for an empty recovery stack.
 4. Rehearse with representative late-arriving forms, existing and new cases, attachments, exact duplicates, divergent IDs, and records already created in Collectra. Disable external notifications and integrations on the rehearsal stack. Confirm the import preserves IDs, server receipt times, case transaction ordering and attachments, and that a retry makes zero unintended changes. Select the production import method only after this rehearsal.
 
-Before scheduling the production write window, record the UTC source watermark and its tie-breaker, the rehearsal manifest checksum, backup age and restore results, and owners for exceptions and reporting. Measure import and reconciliation time during rehearsal against the January 1, 2027 launch window and record the available rollback time. Keep the write window pending while any of that evidence is missing.
+Before scheduling the production write window, record the UTC source watermark and its tie-breaker, the rehearsal manifest checksum, backup age and restore results, and owners for exceptions and reporting. Measure import and reconciliation time during rehearsal against the December 31, 2026 launch window and record the available rollback time. Keep the write window pending while any of that evidence is missing.
 
 ## December 31 synchronization and export
 

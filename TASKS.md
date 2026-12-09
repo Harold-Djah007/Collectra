@@ -1,6 +1,6 @@
 # Collectra launch tasks
 
-Target launch is January 1, 2027. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
+The official launch date is December 31, 2026. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
 
 ## Complete at the recorded checkpoint
 
@@ -22,4 +22,4 @@ Target launch is January 1, 2027. Check [the handover](DEVELOPMENT_HANDOVER.md) 
 - [ ] Trace the same approved submission through Azure SQL ingestion, `dbo.kpi_ops`, `dbo.kpi_ops_hori`, and Power BI. Record the refresh or query mode and preserve historical figures.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal in an approved isolated environment.
-- [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain the final December 31 device sync confirmations and write authorization.
+- [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and confirm the sync cutoff and launch time, and obtain final device sync confirmations and write authorization.

@@ -1,6 +1,6 @@
 # Collectra development handover
 
-Last checked December 9, 2026, UTC. Collectra replaces CommCare for Safisana. Official use starts January 1, 2027. Recheck each remote head and CI result when starting a new session.
+Last checked December 9, 2026, UTC. Collectra replaces CommCare for Safisana. Official use starts December 31, 2026. Recheck each remote head and CI result when starting a new session.
 
 | Work | Observed checkpoint | Evidence |
 | --- | --- | --- |
@@ -15,6 +15,6 @@ Last checked December 9, 2026, UTC. Collectra replaces CommCare for Safisana. Of
 1. Check the current draft heads and their latest CI runs. Keep green Android, restore, and HQ evidence attached to the tested SHAs.
 2. Rehearse two location-enabled synthetic HQ releases with the emulator and an isolated receiver. Capture an incomplete form and an unsent form at site A. Upgrade in place, reassign the synthetic worker to site B, sync, and submit the reopened draft. Confirm both existing forms retain A, the new form records B, and each accepted instance ID appears once. Preserve existing answers and synced cases. Use the scenario in the [launch verification runbook](docs/safisana-launch-verification.md).
 3. The authorized operator can return sanitized results using the launch runbook. The previous roster count was 35 active workers, with 12 assigned and 23 unassigned. Compare with the approved roster, never infer a historical location from a current assignment, and retain the existing email settings. Azure SQL and Power BI verification depends on the confirmed reporting objects and the operator's existing access.
-4. For the actual catch-up, recover the prior source manifest or receipt watermark and agree the December 31 cutoff. Rehearse the approved delta and its reconciliation on an isolated stack. The final run depends on last-sync confirmation, verified backup and recovery evidence, and approval for production writes.
+4. For the actual catch-up, recover the prior source manifest or receipt watermark and confirm the December 31 sync cutoff and launch time, including their UTC equivalents. Rehearse the approved delta and its reconciliation on an isolated stack. The final run depends on last-sync confirmation, verified backup and recovery evidence, and approval for production writes.
 
 No personal Android device is required. PRs #34 through #37 are independent drafts. Keep deployment and production modifications gated.
