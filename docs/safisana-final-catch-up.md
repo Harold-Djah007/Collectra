@@ -18,6 +18,19 @@ Before scheduling the production write window, record the UTC source watermark a
 3. Preserve checksummed, access-controlled source and target manifests and exported XML and attachments. Include the source query, UTC export bounds and per-record IDs, source timestamps, form namespaces, case references and attachment hashes. Capture the current target inventories and a fresh verified backup before any authorized writes.
 4. Classify records by stable identity. Add source-only records and approved source events. Skip equivalent records already present. Hold same-ID content differences, unmapped identities, missing attachments and case collisions for review. Preserve Collectra-only submissions and case activity. Use source events to distinguish approved changes from target activity; never infer a deletion simply because an ID is absent from a partial export.
 
+## Compare submission manifests
+
+From the repository root, prepare CSV inventories with the header `instance_id,sha256` and one row per form. Compute the fingerprint using the same approved rules on both systems. Include the form XML and attachment names and hashes in the fingerprint. Resolve known export-format differences and missing attachments privately before using the comparison. The source file covers the approved source delta. The target snapshots must cover the same complete inventory within the reconciliation scope, including Collectra-only records.
+
+```bash
+python3 deploy/production/reconcile-submission-manifests.py "$source_manifest" "$target_before_manifest"
+python3 deploy/production/reconcile-submission-manifests.py "$source_manifest" "$target_before_manifest" --after "$target_after_manifest"
+```
+
+The first command reports source-only, equivalent, conflicting, and target-only counts. The second checks that all source-only forms were added, pre-existing records were preserved, and no unexpected forms appeared. Use the same pre-import baseline for the final audit. To check a retry, compare the source delta against a fresh baseline taken after the first accepted import.
+
+Exit status 2 means a same-ID conflict or post-import discrepancy needs review. Exit status 1 means the manifest is invalid or unreadable. Use `--include-ids` only in a private operator session. The comparison reads files and sends no requests to either system. Reconcile case history, source events, and reporting separately.
+
 ## Apply and reconcile
 
 1. Obtain approval for the rehearsed import, the exact manifest, the verified backup and the write window. Apply only the approved delta. The existing `restore-domain.sh` and bulk domain loader serve recovery into an empty stack. The raw form importer submits through the receiver and needs staging proof of duplicate, case, media and side-effect behavior before it can be selected.

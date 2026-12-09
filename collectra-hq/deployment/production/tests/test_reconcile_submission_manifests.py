@@ -1,0 +1,66 @@
+"""Exercise the catch-up comparison with synthetic inventories."""
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[4] / "deploy/production/reconcile-submission-manifests.py"
+
+
+class SubmissionManifestReconciliationTest(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.path = Path(workspace.name)
+
+    def write_manifest(self, name, rows):
+        path = self.path / name
+        path.write_text("instance_id,sha256\n" + "".join(f"{key},{digest * 64}\n" for key, digest in rows))
+        return path
+
+    def compare(self, source, before, *options):
+        source = self.write_manifest("source.csv", source)
+        before = self.write_manifest("before.csv", before)
+        return subprocess.run(
+            [sys.executable, SCRIPT, source, before, *options], capture_output=True, text=True, check=False,
+        )
+
+    def test_plans_delta_and_holds_divergent_records(self):
+        result = self.compare(
+            [("late", "a"), ("existing", "b"), ("divergent", "c")],
+            [("existing", "B"), ("divergent", "d"), ("collectra-only", "e")],
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout), {
+            "counts": {"source_only": 1, "equivalent": 1, "conflicting": 1, "target_only": 1},
+            "needs_review": True,
+        })
+
+    def test_successful_rehearsal_and_retry(self):
+        after = self.write_manifest("after.csv", [("late", "a"), ("collectra-only", "b")])
+        result = self.compare([("late", "a")], [("collectra-only", "b")], "--after", after)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["counts"]["missing_after"], 0)
+        retry = self.compare([("late", "a")], [("late", "a"), ("collectra-only", "b")], "--after", after)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertEqual(json.loads(retry.stdout)["counts"]["source_only"], 0)
+
+    def test_post_import_checks_detect_missing_changed_and_unexpected_records(self):
+        after = self.write_manifest("after.csv", [("collectra-only", "d"), ("unexpected", "e")])
+        result = self.compare(
+            [("late", "a")], [("collectra-only", "b")], "--after", after, "--include-ids",
+        )
+        self.assertEqual(result.returncode, 2)
+        report = json.loads(result.stdout)["instance_ids"]
+        self.assertEqual(report["missing_after"], ["late"])
+        self.assertEqual(report["changed_after"], ["collectra-only"])
+        self.assertEqual(report["unexpected_after"], ["unexpected"])
+
+    def test_duplicate_ids_and_invalid_fingerprints_fail_closed(self):
+        for rows in ([("same", "a"), ("same", "a")], [("invalid", "g")]):
+            with self.subTest(rows=rows):
+                result = self.compare(rows, [])
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
