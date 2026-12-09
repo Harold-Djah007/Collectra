@@ -26,6 +26,12 @@ A second local integration check used #34 at `5618bebf`, #35 at `ad41352e`, #36 
 - The runbook's seven T-SQL SELECT queries parsed locally. All six Azure CLI reporting commands were checked for read-only SQL metadata or Power BI GET operations. Production verification remains pending because there is no approved reporting connection or authorized Power BI session in this workspace. No live queries or refreshes ran.
 - Once access is available, verify both archives against the approved manifest and run the verified restore candidate on the isolated stack. Record the recovery point, elapsed time, service health, domain XML, and attachment checks. For reporting, identify the approved SQL database and Power BI model, then trace one authorized HQ submission and reconcile its contribution in the existing reports without changing settings or triggering a refresh.
 
+## December 31 preparation
+
+- On December 9 at 17:08 UTC, the production HQ login returned HTTP 200 with valid TLS. The checks on the reviewed heads of drafts #34–#37 were green. The login check confirms public reachability. The authenticated checks for worker assignments, recorded submissions, email configuration, and backup scheduler status remain open.
+- The project owner plans to connect Collectra reporting to Power BI on December 31. Before then, run any available read-only checks on existing reporting resources. On December 31, confirm the approved SQL source and reporting views, then trace one approved HQ submission through SQL and the Power BI report after the connection is available.
+- No approved recovery stack, matching archives, or prior source export manifest or receipt watermark was available in this workspace. Recover the migration record and rehearse the approved delta and full recovery in isolation before the production write window.
+
 ## Continue from here
 
 1. Fetch and inspect the current draft heads and their CI results. All hosted checks passed on the reviewed #34–#37 heads before the restore follow-up. Check the newer #37 commit before using it for a rehearsal. The combined candidate was tested locally. Keep the evidence attached to the tested SHAs.
