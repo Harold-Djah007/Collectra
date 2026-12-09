@@ -239,6 +239,15 @@ WHERE o.type IN ('U', 'V')
 ORDER BY s.name, o.name, c.column_id;
 ```
 
+Check recent CommCare activity in the export log. Confirm the stored timestamp format and timezone before treating its text sort order as chronological. Inspect the destination object's documented ingestion watermark and count for the same completed export window. An export log entry alone cannot establish that new submission rows landed.
+
+```sql
+SELECT TOP (10) [time_of_run], [table_name], [final]
+FROM dbo.commcare_export_runs
+WHERE [time_of_run] IS NOT NULL
+ORDER BY [time_of_run] DESC;
+```
+
 Catalog visibility depends on permissions, and pipelines can rename fields. Confirm the ingestion job, actual field map, source project and last successful watermark with its owner. Substitute the verified identifiers in this sample, then supply the same authorized instance ID checked in HQ. The first query assumes a one-row-per-form landing object. If the table has a different grain, use its documented distinct key.
 
 ```sql

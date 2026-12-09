@@ -33,6 +33,7 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
+- [ ] Verify the recent CommCare export log and the matching destination watermark and row count with approved read-only SQL access. Power BI export-log queries timed out on December 9.
 - [ ] Before December 31, use approved read-only SQL access to identify the Collectra landing object and compare its data against the columns, types, keys, and filters the existing Power BI model expects. Trace an authorized existing HQ submission to SQL and capture a closed CommCare reporting period as the baseline.
 - [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
