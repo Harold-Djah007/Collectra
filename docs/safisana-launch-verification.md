@@ -24,6 +24,8 @@ curl -fsS --max-time 15 -o /dev/null -w 'HQ login HTTP %{http_code}\n' https://s
 
 ## Worker assignments and recorded form locations
 
+The December location release is the deployed baseline in the previous migration record. Confirm its effective configuration and a new submission from an updated app build before widening the rollout.
+
 Run the existing read-only audit and summarize without printing names:
 
 ```bash
@@ -129,7 +131,7 @@ Compare the effective sender and relay with the approved configuration privately
 
 ## Backup and recovery evidence
 
-On Ubuntu, list the scheduler and identify the newest backup with a completion manifest. Run checksum verification during a low-load period as it reads the full archives. Repeat with the November 30 known backup if needed.
+On Ubuntu, list the scheduler and identify the newest backup with a completion manifest. Run checksum verification during a low-load period as it reads the full archives. Compare with the prior backup evidence held in the migration record if needed.
 
 ```bash
 systemctl list-timers --all 'collectra-backup@safisana.timer' 'collectra-monitor@safisana.timer'
@@ -170,7 +172,7 @@ echo 'PASS: three backup components are present, checksummed and readable'
 BASH
 ```
 
-In PowerShell, discover Azure Recovery Services vaults and inspect a confirmed protected item. If backup is configured under a different subscription or provider, use its approved inventory. Azure VM disk IDs provide the list to compare against the recovery scope.
+If Safisana already has approved Azure VM protection for Collectra, discover the vault and inspect its protected item in PowerShell. If backup is configured under a different subscription or provider, use its approved inventory. Azure VM disk IDs provide the list to compare against the recovery scope.
 
 ```powershell
 az vm show --subscription 'SafiDb-Pay-as' -g safisana-hosted-apps -n collectra-prod-vm --query '{osDisk:storageProfile.osDisk.managedDisk.id,dataDisks:storageProfile.dataDisks[].managedDisk.id}' -o json
@@ -184,7 +186,7 @@ $item = Read-Host 'Exact protected item name'
 az backup recoverypoint list --subscription $vaultSubscription -g $vaultRg -v $vault --container-name $container --item-name $item --backup-management-type AzureIaasVM --query 'reverse(sort_by(@, &properties.recoveryPointTime))[:5].{point:name,time:properties.recoveryPointTime,type:properties.recoveryPointType}' -o table
 ```
 
-Record recovery-point UTC time, coverage of data and application volumes, off-host copy verification, and the latest isolated restore result. Checksums verify the artifacts. Recovery readiness also requires a verified restore into an existing approved isolated environment, with the logical archive and matching BlobDB objects, service checks, domain XML checks, and measured recovery time and recovery point. See [production recovery](../deploy/production/README.md) and [final catch-up](safisana-final-catch-up.md).
+Record the UTC recovery point, coverage of data and application volumes, and the existing off-host backup status. Off-host transfers remain on hold under the prior operating decision. Carry forward the earlier isolated PostgreSQL restore result for its recorded backup. The remaining application recovery check uses the logical archive and matching BlobDB objects in an existing approved isolated environment. After restoring, verify services and domain XML and record the time and recovery point achieved. See [production recovery](../deploy/production/README.md) and [final catch-up](safisana-final-catch-up.md).
 
 ## Azure SQL and Power BI
 
