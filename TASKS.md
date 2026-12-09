@@ -19,10 +19,11 @@ The confirmed official launch date is **December 31, 2026**. Check [the handover
 
 - [ ] Update and publish the handover and task list after each meaningful development milestone until the project is complete.
 
-- [ ] Run the synthetic emulator-to-HQ offline, reassignment, in-place resource update, and retry scenario. Capture evidence by app build and submission instance ID. This needs an approved isolated HQ receiver and two synthetic location-enabled releases reachable from the emulator.
 - [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
 
 ## Waiting for authorized evidence or the cutover window
+
+- [ ] Run the synthetic emulator-to-HQ queued-form, reassignment, in-place resource update, and retry rehearsal once an approved isolated HQ receiver and two location-enabled releases are reachable from the emulator. Capture results by APK version, HQ build, and synthetic submission instance ID.
 
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
 
