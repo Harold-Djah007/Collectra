@@ -1,0 +1,26 @@
+# Safisana final CommCare catch-up
+
+The final export starts after staff synchronize their last CommCare submissions on December 31, 2026. Collectra is scheduled for official use on January 1, 2027. The Safisana lead confirms the operational cutoff, its UTC equivalent, and any late-sync decision before the migration operator closes the export window.
+
+## Before December 31
+
+1. Recover the exact prior CommCare export manifest and server-received watermark from the migration record. Identify the source and target projects and confirm that form instance IDs, case IDs, app and build IDs, worker IDs, and attachment references were preserved or have an approved mapping. The hard-coded totals in `verify-safisana-migration.sh` describe the earlier checkpoint. Use them only to verify that checkpoint.
+2. Agree with the Safisana lead on the roster, device sync sign-off, exception owner, and a hold on source edits during the final export. Confirm whether source case edits, archive or deletion events, media changes, or worker and reference changes are in scope. Include approved changes that cannot be reconstructed from new form XML alone.
+3. Verify a current Collectra backup and its off-host copy. Check the checksum manifest, archive readability, and the Azure recovery point. Restore the logical archive and matching BlobDB archive in an isolated stack, then run the existing health and domain checks. Record the recovery time and point achieved. The restore script rebuilds indexes and is intended for an empty recovery stack.
+4. Rehearse with representative late-arriving forms, existing and new cases, attachments, exact duplicates, divergent IDs, and records already created in Collectra. Disable external notifications and integrations on the rehearsal stack. Confirm the import preserves IDs, server receipt times, case transaction ordering and attachments, and that a retry makes zero unintended changes. Select the production import method only after this rehearsal.
+
+## December 31 synchronization and export
+
+1. Capture a sync confirmation for each worker or device and verify receipt in CommCare. Record any unreachable devices or unsent forms with the owner and disposition. Keep source queues and device data intact.
+2. After the last source receipt, record the final server-received watermark and export boundary in UTC. Select by source receipt time so offline forms filled earlier are included. Use overlap with the prior watermark or a stable cursor that includes the instance ID for equal timestamps. If the previous watermark is unavailable, compare full source and target ID manifests to establish the delta. Track later arrivals for a controlled follow-up using the same comparison.
+3. Preserve checksummed, access-controlled source and target manifests and exported XML and attachments. Include the source query, UTC export bounds and per-record IDs, source timestamps, form namespaces, case references and attachment hashes. Capture the current target inventories and a fresh verified backup before any authorized writes.
+4. Classify records by stable identity. Add source-only records and approved source events. Skip equivalent records already present. Hold same-ID content differences, unmapped identities, missing attachments and case collisions for review. Preserve Collectra-only submissions and case activity. Use source events to distinguish approved changes from target activity; never infer a deletion simply because an ID is absent from a partial export.
+
+## Apply and reconcile
+
+1. Obtain approval for the rehearsed import, the exact manifest, the verified backup and the write window. Apply only the approved delta. The existing `restore-domain.sh` and bulk domain loader serve recovery into an empty stack. The raw form importer submits through the receiver and needs staging proof of duplicate, case, media and side-effect behavior before it can be selected.
+2. Record the outcome for each source ID. Every selected source form must be explained once as inserted, equivalent and skipped, or held for review. Compare expected and actual target changes by form namespace, receipt window, status and relevant case state. Verify stable IDs, XML and attachment hashes where byte preservation is expected, parent references and case histories. Confirm the target-only ID set and its protected records were preserved.
+3. Verify XML availability with `verify-domain.sh safisana` and compare key dashboards with the reconciled source and target reports. For Azure SQL and Power BI, trace the same IDs from Collectra into ingestion and a successful model refresh. Compare historical site values with the submitted snapshots and preserve blanks where the source had no snapshot.
+4. Retain the signed manifest, backup evidence, import log, exceptions and reconciliation totals. Hold go-live approval for unexplained discrepancies, missing attachments or unresolved destructive conflicts. If an import fails, stop subsequent batches, preserve the write ledger, and reconcile the partial result before any retry or restore decision.
+
+See [production backup and restore](../deploy/production/README.md) and [submission location tracking](submission-location-tracking.md).
