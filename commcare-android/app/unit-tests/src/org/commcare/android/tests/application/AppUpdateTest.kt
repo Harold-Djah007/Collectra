@@ -8,7 +8,9 @@ import io.mockk.every
 import io.mockk.mockkObject
 import org.commcare.CommCareApplication
 import org.commcare.CommCareTestApplication
+import org.commcare.android.database.user.models.FormRecord
 import org.commcare.android.mocks.ModernHttpRequesterMock
+import org.commcare.android.util.SavedFormLoader
 import org.commcare.android.util.TestAppInstaller
 import org.commcare.android.util.UpdateUtils
 import org.commcare.engine.resource.AppInstallStatus
@@ -51,6 +53,38 @@ class AppUpdateTest {
         UpdateUtils.installUpdate(profileRef,
                 AppInstallStatus.UpdateStaged,
                 AppInstallStatus.Installed)
+        checkUpdateComplete(9, true, true)
+    }
+
+    @Test
+    fun testAppUpdatePreservesIncompleteAndQueuedForms() {
+        val app = CommCareApplication.instance()
+        val originalUser = app.session.loggedInUser.username
+        val updateFixtures = "/commcare-apps/update_tests"
+        val expectedStatuses = mapOf(
+                "43d2e6e0-409e-4bac-9518-709930d956fe" to FormRecord.STATUS_INCOMPLETE,
+                "f93ad287-53b3-4357-af05-c0ccbbeef377" to FormRecord.STATUS_UNSENT)
+        SavedFormLoader.loadFormsFromPayload(
+                "$updateFixtures/incomplete_form.xml", FormRecord.STATUS_INCOMPLETE)
+        SavedFormLoader.loadFormsFromPayload(
+                "$updateFixtures/queued_form.xml", FormRecord.STATUS_UNSENT)
+
+        val originalStorage = app.getUserStorage(FormRecord::class.java)
+        val originalFiles = expectedStatuses.mapValues { (id, status) ->
+            val record = originalStorage.getRecordForValue(FormRecord.META_UUID, id)
+            Assert.assertEquals(status, record.status)
+            File(record.filePath).readBytes()
+        }
+        val profileRef = UpdateUtils.buildResourceRef(REF_BASE_DIR, "valid_update", "profile.ccpr")
+        UpdateUtils.installUpdate(profileRef, AppInstallStatus.UpdateStaged, AppInstallStatus.Installed)
+
+        val updatedStorage = app.getUserStorage(FormRecord::class.java)
+        Assert.assertEquals(originalUser, app.session.loggedInUser.username)
+        for ((id, status) in expectedStatuses) {
+            val record = updatedStorage.getRecordForValue(FormRecord.META_UUID, id)
+            Assert.assertEquals(status, record.status)
+            Assert.assertArrayEquals(originalFiles.getValue(id), File(record.filePath).readBytes())
+        }
         checkUpdateComplete(9, true, true)
     }
 

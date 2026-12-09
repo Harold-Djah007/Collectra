@@ -1,0 +1,14 @@
+<OpenRosaResponse>
+    <data name="One" uiVersion="1" version="6"
+          xmlns="http://openrosa.org/formdesigner/8AF49831-5025-44F8-98E1-F48C984290D9">
+        <a_nice_number>17</a_nice_number>
+        <orx:meta xmlns:orx="http://openrosa.org/jr/xforms">
+            <orx:deviceID>collectra-synthetic</orx:deviceID>
+            <orx:timeStart>2026-12-09T08:00:00Z</orx:timeStart>
+            <orx:timeEnd>2026-12-09T08:01:00Z</orx:timeEnd>
+            <orx:username>test</orx:username>
+            <orx:userID>6e2e171d2f315170da8787a97c38a721</orx:userID>
+            <orx:instanceID>43d2e6e0-409e-4bac-9518-709930d956fe</orx:instanceID>
+        </orx:meta>
+    </data>
+</OpenRosaResponse>

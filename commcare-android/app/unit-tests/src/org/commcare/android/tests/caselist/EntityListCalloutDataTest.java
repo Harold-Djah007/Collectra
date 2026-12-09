@@ -72,7 +72,8 @@ public class EntityListCalloutDataTest {
 
         // ensure that the entity list is filtered by the received callout
         // result data (fingerprint identification list with confidence score)
-        adapter = CaseLoadUtils.loadList(entitySelectActivity);
+        adapter = CaseLoadUtils.loadList(entitySelectActivity,
+                loaded -> loaded.isFilteringByCalloutResult() && loaded.getCurrentCount() == 5);
         assertEquals(5, adapter.getCurrentCount());
         assertTrue(adapter.isFilteringByCalloutResult());
         assertTrue(adapter.hasCalloutResponseData());
@@ -101,7 +102,8 @@ public class EntityListCalloutDataTest {
 
         // ensure that the entity list is filtered by the received callout
         // result data (fingerprint identification list with confidence score)
-        adapter = CaseLoadUtils.loadList(entitySelectActivity);
+        adapter = CaseLoadUtils.loadList(entitySelectActivity,
+                loaded -> loaded.isFilteringByCalloutResult() && loaded.getCurrentCount() == 5);
         assertEquals(5, adapter.getCurrentCount());
         assertTrue(adapter.isFilteringByCalloutResult());
         assertTrue(adapter.hasCalloutResponseData());

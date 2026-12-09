@@ -1,0 +1,121 @@
+name: Collectra Android emulator acceptance
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/android-emulator-acceptance.yml'
+      - 'commcare-android/**'
+      - 'commcare-core/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: collectra-android-emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_SERIAL: emulator-5554
+      APP_PACKAGE: org.commcare.dalvik.debug
+      BASELINE_SHA: ef4a658e13fae0c3b57b75276feb59afaa72c8d7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASELINE_SHA }}
+          path: baseline-checkout
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install emulator system image
+        shell: bash
+        run: |
+          sdk_root="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$sdk_root" --install 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64'
+          printf '%s\n' "$sdk_root/cmdline-tools/latest/bin" "$sdk_root/platform-tools" "$sdk_root/emulator" >> "$GITHUB_PATH"
+
+      - name: Build baseline and candidate debug APKs
+        shell: bash
+        run: |
+          (
+            cd baseline-checkout/commcare-android
+            ./gradlew --no-daemon :app:assembleCommcareDebug -PversionCode=1001
+          )
+          (
+            cd commcare-android
+            ./gradlew --no-daemon :app:assembleCommcareDebug :app:assembleCommcareDebugAndroidTest -PversionCode=1002
+          )
+
+      - name: Install and start an isolated emulator
+        shell: bash
+        run: |
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/collectra-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name collectra-offline \
+            --package 'system-images;android-29;google_apis;x86_64' --device 'pixel_2' \
+            --path "$ANDROID_AVD_HOME/collectra-offline.avd"
+          emulator -list-avds | grep -Fx collectra-offline
+          adb start-server
+          emulator -accel-check
+          emulator -avd collectra-offline -port 5554 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -no-metrics \
+            > "$RUNNER_TEMP/collectra-emulator.log" 2>&1 &
+          emulator_pid=$!
+          deadline=$((SECONDS + 480))
+          while (( SECONDS < deadline )) && kill -0 "$emulator_pid" 2>/dev/null; do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              adb shell input keyevent 82
+              exit 0
+            fi
+            sleep 3
+          done
+          tail -100 "$RUNNER_TEMP/collectra-emulator.log"
+          adb devices -l
+          exit 1
+
+      - name: Verify in-place APK install and offline practice form
+        shell: bash
+        run: |
+          baseline=baseline-checkout/commcare-android/app/build/outputs/apk/commcare/debug/app-commcare-debug.apk
+          candidate=commcare-android/app/build/outputs/apk/commcare/debug/app-commcare-debug.apk
+          tests=commcare-android/app/build/outputs/apk/androidTest/commcare/debug/app-commcare-debug-androidTest.apk
+          adb install "$baseline"
+          adb shell "run-as $APP_PACKAGE sh -c 'mkdir -p files && printf collectra-ci > files/emulator-baseline'"
+          adb install -r "$candidate"
+          test "$(adb shell "run-as $APP_PACKAGE cat files/emulator-baseline" | tr -d '\r')" = collectra-ci
+          adb shell dumpsys package "$APP_PACKAGE" | grep 'versionCode=1002 '
+          adb install "$tests"
+          runner=$(adb shell pm list instrumentation "$APP_PACKAGE" | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p')
+          test -n "$runner"
+          adb shell am instrument -w -r -e class \
+            'org.commcare.androidTests.DemoUserOfflineTest#testPracticeMode_offline' "$runner" |
+            tee "$RUNNER_TEMP/collectra-instrumentation.log"
+          if ! grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-instrumentation.log"; then
+            adb shell uiautomator dump /sdcard/collectra-window.xml
+            adb pull /sdcard/collectra-window.xml "$RUNNER_TEMP/collectra-window.xml"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collectra-emulator-test-logs
+          path: |
+            ${{ runner.temp }}/collectra-emulator.log
+            ${{ runner.temp }}/collectra-instrumentation.log
+            ${{ runner.temp }}/collectra-window.xml
+          if-no-files-found: ignore
+          retention-days: 7

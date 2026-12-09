@@ -40,7 +40,11 @@ object ConnectRequestManager {
         // Launch in app scope so request + DB writes survive viewModelScope cancellation.
         scope.launch {
             try {
-                val result = request()
+                val result = try {
+                    request()
+                } finally {
+                    inFlightRequests.remove(url, deferred)
+                }
                 deferred.complete(result as Result<Any>)
             } catch (e: CancellationException) {
                 deferred.cancel(e)
@@ -48,8 +52,6 @@ object ConnectRequestManager {
             } catch (e: Exception) {
                 deferred.completeExceptionally(e)
                 throw e
-            } finally {
-                inFlightRequests.remove(url)
             }
         }
 

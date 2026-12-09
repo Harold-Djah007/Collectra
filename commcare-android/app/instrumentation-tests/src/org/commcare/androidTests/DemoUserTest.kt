@@ -6,6 +6,10 @@ import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.commcare.dalvik.R
 import org.commcare.utils.CustomMatchers.matchListSize
 import org.commcare.utils.InstrumentationUtility
@@ -88,10 +92,13 @@ abstract class DemoUserTest: BaseTest() {
     }
 
     private fun openForm(module: String, form: String) {
-        onView(withText("Explore CommCare Practice Mode"))
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        onView(withId(R.id.collectra_nav_forms))
                 .perform(click())
+        device.wait(Until.hasObject(By.text(module)), 10000)
         onView(withText(module))
                 .perform(click())
+        device.wait(Until.hasObject(By.text(form)), 10000)
         onView(withText(form))
                 .perform(click())
     }
