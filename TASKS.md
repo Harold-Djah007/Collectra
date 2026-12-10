@@ -21,6 +21,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [x] Verify the existing Power BI model's DirectQuery mappings for `kpi_ops`, `kpi_ops_tmp`, and `commcare_export_runs` from the model definitions.
 - [x] Match the observed export-log schema to Dimagi Data Export Tool and document which deployed details still need operator evidence.
 - [x] Pass the synthetic DET-to-SQL Server rehearsal and reproduce silent write rejection, checkpoint advancement, and recovery via verified-boundary replay.
+- [x] Implement the reporting reconciliation gate and verify that it catches both rejected synthetic SQL rows and accepts the repaired replay without duplicates.
 - [x] Publish the cutover checklist, approval gates and rollback procedure for reuse of the existing reporting model.
 
 ## In progress
@@ -39,7 +40,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [ ] Verify the recent CommCare export log and the matching destination watermark and row count with approved read-only SQL access. Power BI export-log queries timed out on December 9.
 - [ ] Obtain the sanitized deployed CommCare export job and workbook plus approved read-only SQL metadata. Identify destination keys, measures, filters and checkpoints. Capture a closed CommCare reporting period as the baseline.
 - [ ] Run a synthetic Android-to-Collectra-HQ-to-SQL rehearsal using the confirmed exporter and SQL contract. Verify duplicates, failures and replays, case and repeat grain, captured location and existing Power BI calculations.
-- [ ] Demonstrate that independent source-to-staging reconciliation detects rejected rows even when the job reports success. Keep the prior verified boundary and hold reporting publication on mismatch.
+- [ ] Apply the reconciliation gate in isolation using the confirmed Safisana mapping and destination grain. Keep the prior verified boundary and hold reporting publication on mismatch.
 - [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.

@@ -27,6 +27,7 @@ done
 ## Development and release boundaries
 
 - CommCare remains Safisana's official collection platform until the approved December 31, 2026 cutover. Normal Collectra operations begin January 1, 2027. Rehearse reporting with synthetic submissions and reuse the existing Power BI model. Keep production integrations, SQL permissions and reporting settings unchanged pending explicit approval.
+- Before approving a reporting batch, reconcile an independent source inventory against staging. Advance the verified boundary and release the batch only after the reconciliation gate passes. The exporter can report success and advance its own checkpoint after rejected SQL writes.
 
 - Use synthetic data and isolated services for development and acceptance testing. Use Android emulators, Robolectric, and GitHub Actions for mobile testing. Never request access to a personal phone.
 - Preserve existing app behavior, production data, worker assignments, email branding, and approved configuration. Use approved read-only procedures for production evidence. Keep credentials, raw worker data, backup contents, private transcripts, and generated builds out of Git and PRs. Keep credentials, raw worker data, and backup contents out of chat as well.
