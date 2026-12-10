@@ -118,15 +118,28 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
         connection.exec_driver_sql(f"CREATE DATABASE [{database}]")
     try:
         with target.begin() as connection:
+            # Reuse known object names for the reporting surface. This disposable
+            # schema and its calculations are fixtures, independent of deployment.
+            for table in ("rehearsal_forms", "cc_morning_checks"):
+                connection.exec_driver_sql(
+                    f"CREATE TABLE dbo.{table} ("
+                    "id NVARCHAR(255) NOT NULL PRIMARY KEY, received_on NVARCHAR(900), "
+                    "units INT, recorded_site NVARCHAR(900))"
+                )
+            connection.execute(text(
+                "INSERT INTO dbo.cc_morning_checks (id, received_on, units, recorded_site) "
+                "VALUES (:id, :received_on, :units, :recorded_site)"
+            ), dict(zip(("id", "received_on", "units", "recorded_site"), ROWS[0])))
             connection.exec_driver_sql(
-                "CREATE TABLE dbo.rehearsal_forms ("
-                "id NVARCHAR(255) NOT NULL PRIMARY KEY, received_on NVARCHAR(900), "
-                "units INT, recorded_site NVARCHAR(900))"
+                "CREATE VIEW dbo.kpi_ops AS "
+                "SELECT LEFT(received_on, 10) AS report_day, recorded_site, "
+                "SUM(units) AS units, COUNT_BIG(*) AS form_count "
+                "FROM dbo.cc_morning_checks GROUP BY LEFT(received_on, 10), recorded_site"
             )
             connection.exec_driver_sql(
-                "CREATE VIEW dbo.rehearsal_totals AS "
-                "SELECT recorded_site, SUM(units) AS units, COUNT_BIG(*) AS form_count "
-                "FROM dbo.rehearsal_forms GROUP BY recorded_site"
+                "CREATE VIEW dbo.kpi_ops_hori AS "
+                "SELECT report_day, SUM(units) AS units, SUM(form_count) AS form_count "
+                "FROM dbo.kpi_ops GROUP BY report_day"
             )
         with serve_forms(forms) as (source, requests):
             def export(*boundary):
@@ -164,8 +177,33 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
                 assert result.stdout, result.stderr
                 return result.returncode, json.loads(result.stdout)
 
+            def report_totals():
+                with target.connect() as connection:
+                    by_site = connection.exec_driver_sql(
+                        "SELECT report_day, recorded_site, units, form_count FROM dbo.kpi_ops"
+                    )
+                    site_totals = {tuple(row) for row in by_site}
+                    by_day = connection.exec_driver_sql(
+                        "SELECT report_day, units, form_count FROM dbo.kpi_ops_hori"
+                    )
+                    return site_totals, {tuple(row) for row in by_day}
+
+            def publish_rehearsal_batch():
+                status, report = reconcile_staging()
+                if status == 0:
+                    with target.begin() as connection:
+                        connection.exec_driver_sql(
+                            "INSERT dbo.cc_morning_checks (id, received_on, units, recorded_site) "
+                            "SELECT s.id, s.received_on, s.units, s.recorded_site "
+                            "FROM dbo.rehearsal_forms AS s "
+                            "WHERE NOT EXISTS (SELECT 1 FROM dbo.cc_morning_checks AS r WHERE r.id = s.id)"
+                        )
+                return status, report
+
             assert export() == 0
             assert snapshot() == [ROWS[0]]
+            legacy_totals = ({("2026-12-31", None, 10, 1)}, {("2026-12-31", 10, 1)})
+            assert report_totals() == legacy_totals
             source_manifest = reporting_rows(tmp_path / "source.jsonl", ROWS[1:])
             before_manifest = reporting_rows(tmp_path / "sql-before.jsonl", snapshot())
             forms.extend(form_document(row) for row in ROWS[1:])
@@ -179,9 +217,10 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
             assert export() == 0
             assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
             assert snapshot() == [ROWS[0]]
-            status, report = reconcile_staging()
+            status, report = publish_rehearsal_batch()
             assert status == 2
             assert report["counts"]["missing_after"] == 2
+            assert report_totals() == legacy_totals
             with target.connect() as connection:
                 checkpoint = connection.execute(text(
                     "SELECT MAX(since_param) FROM dbo.commcare_export_runs"
@@ -198,19 +237,21 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
             assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
             expected = sorted(ROWS)
             assert snapshot() == expected
-            status, report = reconcile_staging()
+            assert report_totals() == legacy_totals
+            status, report = publish_rehearsal_batch()
             assert status == 0
             assert not report["needs_review"]
+            expected_totals = (
+                legacy_totals[0] | {("2027-01-01", "site-a", 20, 1), ("2027-01-01", "site-b", 30, 1)},
+                legacy_totals[1] | {("2027-01-01", 50, 2)},
+            )
+            assert report_totals() == expected_totals
 
             assert export("--since", ROWS[1][1]) == 0
             assert requests[-1]["indexed_on_start"] == [ROWS[1][1]]
             assert snapshot() == expected
-            assert reconcile_staging()[0] == 0
-            with target.connect() as connection:
-                totals = {tuple(row) for row in connection.execute(text(
-                    "SELECT recorded_site, units, form_count FROM dbo.rehearsal_totals"
-                ))}
-                assert totals == {(None, 10, 1), ("site-a", 20, 1), ("site-b", 30, 1)}
+            assert publish_rehearsal_batch()[0] == 0
+            assert report_totals() == expected_totals
     finally:
         target.dispose()
         with admin.connect() as connection:
