@@ -1,0 +1,16 @@
+# Synthetic reporting rehearsal
+
+This test runs the actual Dimagi Data Export Tool against a synthetic, loopback HQ Forms API and a disposable local SQL Server database. It generates its workbook at runtime using a fixture schema. The test checks incremental export, an overlapping replay, same-timestamp submissions, unchanged pre-cutover data, and site totals based on the location stored on each form. It also reproduces a rejected SQL write that reports success and advances the exporter checkpoint, then verifies recovery from the last independently reconciled boundary. The synthetic view supplies expected totals for this test. The final rehearsal uses the approved Safisana contract, Collectra HQ, emulator submissions, and the existing Power BI calculations.
+
+Prepare an isolated Python environment and install `pytest`, `pymssql` and the candidate exporter revision. The comparison candidate is pinned for reproducibility. Confirm the version and driver used by Safisana separately.
+
+```bash
+python -m pip install pytest pymssql \
+  'commcare-export @ git+https://github.com/dimagi/commcare-export.git@a8d35e0d816b1917f0c7f3878e6da15a4a24cc5c'
+```
+
+Start a fresh SQL Server Developer container with its SQL listener bound only to loopback. Point `COLLECTRA_TEST_SQL_PORT` to that dedicated published port and supply its temporary local `sa` password privately in `COLLECTRA_TEST_SQL_PASSWORD`. The test creates and removes only its randomly named database. Never forward a live database to that listener.
+
+```bash
+python -m pytest -q deploy/local-testing/reporting/test_det_sql_rehearsal.py
+```

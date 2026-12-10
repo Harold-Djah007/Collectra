@@ -1,6 +1,6 @@
 # Safisana final CommCare catch-up
 
-Collectra is scheduled for official use on December 31, 2026. The final export starts after staff synchronize their last CommCare submissions. The Safisana lead confirms the sync cutoff, launch time, their UTC equivalents, and how to handle late syncs. Set the cutoff early enough to complete the rehearsed import and reconciliation before launch.
+CommCare remains the official collection platform through the approved December 31, 2026 cutover. Normal Collectra operations begin January 1, 2027. The final export starts after staff synchronize their last CommCare submissions. The Safisana lead confirms the sync cutoff, launch time, their UTC equivalents, and how to handle late syncs. Set the cutoff early enough to complete the rehearsed import and reconciliation before launch.
 
 ## Before December 31
 
@@ -37,7 +37,7 @@ Exit status 2 means a same-ID conflict or post-import discrepancy needs review. 
 
 1. Obtain approval for the rehearsed import, the exact manifest, the verified backup and the write window. Apply only the approved delta. The existing `restore-domain.sh` and bulk domain loader serve recovery into an empty stack. The raw form importer submits through the receiver and needs staging proof of duplicate, case, media and side-effect behavior before it can be selected.
 2. Record the outcome for each source ID. Every selected source form must be explained once as inserted, equivalent and skipped, or held for review. Compare expected and actual target changes by form namespace, receipt window, status and relevant case state. Verify stable IDs, XML and attachment hashes where byte preservation is expected, parent references and case histories. Confirm the target-only ID set and its protected records were preserved.
-3. Verify XML availability with `verify-domain.sh safisana` and compare key dashboards with the reconciled source and target reports. For Azure SQL and Power BI, trace the same IDs from Collectra into ingestion and a successful model refresh. Compare historical site values with the submitted snapshots and preserve blanks where the source had no snapshot.
+3. Verify XML availability with `verify-domain.sh safisana` and compare key dashboards with the reconciled source and target reports. Before cutover, rehearse the Azure SQL and Power BI trace with synthetic IDs. During the approved cutover, verify the reconciled eligible records against the live model using the documented query or refresh mode. Compare historical site values with the submitted snapshots and preserve blanks where the source had no snapshot.
 4. Retain the signed manifest, backup evidence, import log, exceptions and reconciliation totals. Hold go-live approval for unexplained discrepancies, missing attachments or unresolved destructive conflicts. If an import fails, stop subsequent batches, preserve the write ledger, and reconcile the partial result before any retry or restore decision.
 
-See [production backup and restore](../deploy/production/README.md) and [submission location tracking](submission-location-tracking.md).
+See the [reporting transition and rollback checklist](safisana-reporting-transition.md), [production backup and restore](../deploy/production/README.md), and [submission location tracking](submission-location-tracking.md).

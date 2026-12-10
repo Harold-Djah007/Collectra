@@ -1,0 +1,185 @@
+"""Run the real Data Export Tool against synthetic HQ API responses and local SQL Server."""
+
+import json
+import os
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+import pytest
+
+
+ROWS = [
+    ("legacy", "2026-12-31T17:00:00", 10, None),
+    ("queued-before-reassignment", "2027-01-01T08:00:00", 20, "site-a"),
+    ("new-after-reassignment", "2027-01-01T08:00:00", 30, "site-b"),
+]
+
+
+def form_document(row):
+    instance_id, indexed_on, units, site = row
+    meta = {"instanceID": instance_id}
+    if site is not None:
+        meta["collectra_location_id"] = site
+    return {
+        "id": instance_id,
+        "received_on": indexed_on,
+        "indexed_on": indexed_on,
+        "form": {"meta": meta, "units": units},
+    }
+
+
+@contextmanager
+def serve_forms(forms):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            request = urlsplit(self.path)
+            if request.path != "/a/synthetic/api/v0.5/form/":
+                self.send_error(404)
+                return
+            if self.headers.get("Authorization") != "apikey synthetic:fixture-key":
+                self.send_error(401)
+                return
+            params = parse_qs(request.query)
+            requests.append(params)
+            lower = params.get("indexed_on_start", [""])[0]
+            upper = params.get("indexed_on_end", ["9999"])[0]
+            objects = [row for row in forms if lower <= row["indexed_on"] <= upper]
+            result = json.dumps({"meta": {"next": None}, "objects": objects}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(result)
+
+        def log_message(self, _format, *_args):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}", requests
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_det_replay_preserves_history_and_captured_site(tmp_path):
+    port = os.environ.get("COLLECTRA_TEST_SQL_PORT")
+    if not port:
+        pytest.skip("Set COLLECTRA_TEST_SQL_PORT to a dedicated local SQL Server container")
+
+    from commcare_export.cli import main
+    from openpyxl import Workbook
+    from sqlalchemy import URL, create_engine, text
+
+    # Run only against a disposable database on an explicitly selected loopback listener.
+    database = f"collectra_rehearsal_{uuid4().hex}"
+    admin_url = URL.create(
+        "mssql+pymssql", host="127.0.0.1", port=int(port), database="master",
+        username="sa", password=os.environ["COLLECTRA_TEST_SQL_PASSWORD"],
+    )
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    target_url = admin_url.set(database=database)
+    target = create_engine(target_url)
+
+    query = tmp_path / "synthetic-forms.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "rehearsal_forms"
+    sheet.append(["Data Source", "Field", "Source Field", "Data Type"])
+    sheet.append(["form", "id", "id", None])
+    sheet.append([None, "received_on", "received_on", None])
+    sheet.append([None, "units", "form.units", "integer"])
+    sheet.append([None, "recorded_site", "form.meta.collectra_location_id", None])
+    workbook.save(query)
+
+    forms = [form_document(ROWS[0])]
+    with admin.connect() as connection:
+        connection.exec_driver_sql(f"CREATE DATABASE [{database}]")
+    try:
+        with target.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE TABLE dbo.rehearsal_forms ("
+                "id NVARCHAR(255) NOT NULL PRIMARY KEY, received_on NVARCHAR(900), "
+                "units INT, recorded_site NVARCHAR(900))"
+            )
+            connection.exec_driver_sql(
+                "CREATE VIEW dbo.rehearsal_totals AS "
+                "SELECT recorded_site, SUM(units) AS units, COUNT_BIG(*) AS form_count "
+                "FROM dbo.rehearsal_forms GROUP BY recorded_site"
+            )
+        with serve_forms(forms) as (source, requests):
+            def export(*boundary):
+                arguments = [
+                    "--query", str(query),
+                    "--commcare-hq", source,
+                    "--api-version", "0.5",
+                    "--project", "synthetic",
+                    "--username", "synthetic",
+                    "--password", "fixture-key",
+                    "--auth-mode", "apikey",
+                    "--no-logfile",
+                    "--strict-types",
+                    "--output-format", "sql",
+                    "--output", target_url.render_as_string(hide_password=False),
+                    *boundary,
+                ]
+                with pytest.raises(SystemExit) as completed:
+                    main(arguments)
+                return completed.value.code
+
+            def snapshot():
+                with target.connect() as connection:
+                    return [tuple(row) for row in connection.execute(text(
+                        "SELECT id, received_on, units, recorded_site FROM dbo.rehearsal_forms ORDER BY id"
+                    ))]
+
+            assert export() == 0
+            assert snapshot() == [ROWS[0]]
+            forms.extend(form_document(row) for row in ROWS[1:])
+            with target.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE dbo.rehearsal_forms ADD CONSTRAINT fixture_reject_new_rows "
+                    "CHECK (units <= 10)"
+                )
+            # DET's SQL Server writer can treat a CHECK error as a duplicate and
+            # update zero rows. The manifest must be reconciled independently.
+            assert export() == 0
+            assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
+            assert snapshot() == [ROWS[0]]
+            with target.connect() as connection:
+                checkpoint = connection.execute(text(
+                    "SELECT MAX(since_param) FROM dbo.commcare_export_runs"
+                )).scalar_one()
+            assert checkpoint == ROWS[1][1]
+            with target.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE dbo.rehearsal_forms DROP CONSTRAINT fixture_reject_new_rows"
+                )
+
+            # Recover from the last independently verified boundary, rather
+            # than trusting the exporter's checkpoint after the rejected write.
+            assert export("--since", ROWS[0][1]) == 0
+            assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
+            expected = sorted(ROWS)
+            assert snapshot() == expected
+
+            assert export("--since", ROWS[1][1]) == 0
+            assert requests[-1]["indexed_on_start"] == [ROWS[1][1]]
+            assert snapshot() == expected
+            with target.connect() as connection:
+                totals = {tuple(row) for row in connection.execute(text(
+                    "SELECT recorded_site, units, form_count FROM dbo.rehearsal_totals"
+                ))}
+                assert totals == {(None, 10, 1), ("site-a", 20, 1), ("site-b", 30, 1)}
+    finally:
+        target.dispose()
+        with admin.connect() as connection:
+            connection.exec_driver_sql(f"ALTER DATABASE [{database}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE")
+            connection.exec_driver_sql(f"DROP DATABASE [{database}]")
+        admin.dispose()

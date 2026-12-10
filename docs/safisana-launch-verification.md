@@ -192,6 +192,8 @@ Record the UTC recovery point, coverage of data and application volumes, and the
 
 Reuse the existing Power BI semantic model and reports for the December 31 cutover. Before cutover, identify the exact source tables or views the model queries. Use approved read-only SQL access to check the Collectra landing data against the columns, types, keys, dates, and filters the model expects. If the current reporting objects can serve that data, retain the existing Power BI connection and refresh schedule. If mappings are required, rehearse them in isolation and review the rollback before an approved production change. Preserve CommCare history through the agreed cutoff and verify that any overlapping submissions are counted once. Compare a closed CommCare reporting period before and after the switch.
 
+Use the [reporting transition checklist](safisana-reporting-transition.md) for exporter discovery, the synthetic test plan, acceptance criteria and rollback.
+
 The model definitions directly map `kpi_ops`, `kpi_ops_tmp`, and `commcare_export_runs` to same-named `dbo` objects in DirectQuery mode. Check the SQL catalog for their object types and dependencies. Check `dbo.kpi_ops_hori` if the catalog or a dependent report confirms its role.
 
 From PowerShell, confirm the existing Azure SQL database and retention policies using the approved reporting subscription.
@@ -248,11 +250,11 @@ WHERE [time_of_run] IS NOT NULL
 ORDER BY [time_of_run] DESC;
 ```
 
-Catalog visibility depends on permissions, and pipelines can rename fields. Confirm the ingestion job, actual field map, source project and last successful watermark with its owner. Substitute the verified identifiers in this sample, then supply the same authorized instance ID checked in HQ. The first query assumes a one-row-per-form landing object. If the table has a different grain, use its documented distinct key.
+Catalog visibility depends on permissions, and pipelines can rename fields. Confirm the ingestion job, actual field map, source project and last successful watermark with its owner. Substitute the verified identifiers in this sample, then supply the same synthetic instance ID accepted by the isolated HQ for the pre-cutover trace. The first query assumes a one-row-per-form landing object. If the table has a different grain, use its documented distinct key.
 
 ```sql
 SET LOCK_TIMEOUT 5000;
-DECLARE @instance_id nvarchar(128) = N'<existing authorized HQ instance ID>';
+DECLARE @instance_id nvarchar(128) = N'<synthetic HQ instance ID>';
 
 SELECT COUNT_BIG(*) AS matching_rows,
        MIN([received_on]) AS earliest_source_receipt,
