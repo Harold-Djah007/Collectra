@@ -23,6 +23,8 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [x] Pass the synthetic DET-to-SQL Server rehearsal and reproduce silent write rejection, checkpoint advancement, and recovery via verified-boundary replay.
 - [x] Implement the reporting reconciliation gate and verify that it catches both rejected synthetic SQL rows and accepts the repaired replay without duplicates.
 - [x] Document authorized paths to the deployed export job and workbook and verify the scoped catalog queries with a synthetic restricted SQL account.
+- [x] Record the owner-confirmed service identity and reporting database, access restrictions, and scope of the resource search.
+- [x] Verify that a rejected synthetic batch leaves reporting unchanged and a reconciled batch publishes once without changing legacy totals.
 - [x] Publish the cutover checklist, approval gates and rollback procedure for reuse of the existing reporting model.
 
 ## In progress
@@ -39,7 +41,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 
 - [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
 - [ ] Verify the recent CommCare export log and the matching destination watermark and row count with approved read-only SQL access. Power BI export-log queries timed out on December 9.
-- [ ] Match the reported CommCare Export Tool account to its deployed job through the authorized scheduler owner or completed run history. Obtain the sanitized job, referenced workbook and approved read-only SQL metadata. Identify destination keys, measures, filters and checkpoints. Capture a closed CommCare reporting period as the baseline.
+- [ ] Match the confirmed CommCare Export Tool account to its deployed job. Obtain the minimum cutover evidence from its authorized owner, including scheduler and job definition, exact workbook or versioned mapping, latest verified run and rollback boundary. Confirm SQL keys and report measures, and capture a closed CommCare reporting period as the baseline.
 - [ ] Run a synthetic Android-to-Collectra-HQ-to-SQL rehearsal using the confirmed exporter and SQL contract. Verify duplicates, failures and replays, case and repeat grain, captured location and existing Power BI calculations.
 - [ ] Apply the reconciliation gate in isolation using the confirmed Safisana mapping and destination grain. Keep the prior verified boundary and hold reporting publication on mismatch.
 - [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
