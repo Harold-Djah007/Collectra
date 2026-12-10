@@ -208,40 +208,44 @@ az sql db str-policy show --subscription $sqlSubscription -g $sqlRg -s $sqlServe
 az sql db ltr-policy show --subscription $sqlSubscription -g $sqlRg -s $sqlServer -n $sqlDatabase -o table
 ```
 
-In DBeaver, use the existing read-only account on the authorized reporting database. Confirm the view contract and look for the actual ingestion table and its available correlation and location columns.
+In DBeaver, use the existing read-only account on the authorized reporting database. Its current scope is `dbo.kpi_ops`, `dbo.kpi_ops_hori`, and `dbo.cc_morning_checks`. `cc_morning_checks` is a candidate landing or reporting object. The name alone does not confirm its source workbook or its relationship to the Collectra Morning Checks Daily form. Inspect visible columns and declared keys first. A view may have no declared key, so confirm its grain with the owner.
 
 ```sql
 SELECT DB_NAME() AS connected_database;
 
 SELECT s.name AS schema_name, o.name AS object_name, o.type_desc,
-       c.column_id, c.name AS column_name, TYPE_NAME(c.user_type_id) AS data_type
+       c.column_id, c.name AS column_name, TYPE_NAME(c.user_type_id) AS data_type,
+       c.max_length AS max_bytes, c.precision, c.scale, c.is_nullable, c.collation_name
 FROM sys.objects AS o
 JOIN sys.schemas AS s ON s.schema_id = o.schema_id
 LEFT JOIN sys.columns AS c ON c.object_id = o.object_id
 WHERE s.name = N'dbo'
-  AND o.name IN (N'kpi_ops', N'kpi_ops_tmp', N'commcare_export_runs', N'kpi_ops_hori')
+  AND o.name IN (N'kpi_ops', N'kpi_ops_hori', N'cc_morning_checks')
 ORDER BY o.name, c.column_id;
 
-SELECT OBJECT_NAME(d.referencing_id) AS reporting_object,
-       d.referenced_database_name, d.referenced_schema_name, d.referenced_entity_name
-FROM sys.sql_expression_dependencies AS d
-WHERE d.referencing_id IN (
-    OBJECT_ID(N'dbo.kpi_ops'), OBJECT_ID(N'dbo.kpi_ops_tmp'),
-    OBJECT_ID(N'dbo.commcare_export_runs'), OBJECT_ID(N'dbo.kpi_ops_hori')
-)
-ORDER BY reporting_object, d.referenced_schema_name, d.referenced_entity_name;
-
-SELECT s.name AS schema_name, o.name AS object_name, c.name AS column_name
-FROM sys.columns AS c
-JOIN sys.objects AS o ON o.object_id = c.object_id
+SELECT o.name AS object_name, i.name AS index_name, i.is_primary_key,
+       i.has_filter, ic.key_ordinal, c.name AS key_column
+FROM sys.objects AS o
 JOIN sys.schemas AS s ON s.schema_id = o.schema_id
-WHERE o.type IN ('U', 'V')
-  AND (c.name LIKE N'collectra[_]location[_]%' OR c.name IN
-       (N'form_id', N'instance_id', N'submission_id', N'received_on', N'ingested_at'))
-ORDER BY s.name, o.name, c.column_id;
+JOIN sys.indexes AS i ON i.object_id = o.object_id
+JOIN sys.index_columns AS ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN sys.columns AS c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+WHERE s.name = N'dbo' AND o.name IN (N'kpi_ops', N'kpi_ops_hori', N'cc_morning_checks')
+  AND i.is_unique = 1 AND i.is_disabled = 0 AND ic.key_ordinal > 0
+ORDER BY o.name, i.name, ic.key_ordinal;
 ```
 
-Check recent CommCare activity in the export log. Confirm the stored timestamp format and timezone before treating its text sort order as chronological. Use the logged workbook name and hash to locate and verify the copy referenced by the scheduler. Inspect the destination object's documented ingestion watermark and count for the same completed export window. An export log entry alone cannot establish that new submission rows landed.
+If this account already has permission to see definitions for those objects, read them using the same scope. A null definition or unavailable catalog result is unresolved metadata. Ask the owner for the sanitized definition in that case. Use confirmed receipt and ingestion columns for aggregate timing and counts. A receipt timestamp can describe source activity without identifying which job wrote the row.
+
+```sql
+SELECT o.name AS object_name, OBJECT_DEFINITION(o.object_id) AS visible_definition
+FROM sys.objects AS o
+JOIN sys.schemas AS s ON s.schema_id = o.schema_id
+WHERE s.name = N'dbo' AND o.name IN (N'kpi_ops', N'kpi_ops_hori', N'cc_morning_checks')
+  AND o.type = 'V';
+```
+
+The current account has no SELECT access to `dbo.commcare_export_runs` or `dbo.kpi_ops_tmp`. For exporter discovery, use the [authorized scheduler and owner routes](safisana-reporting-transition.md#locate-the-job-and-workbook-with-existing-access). The following optional export-log query is for an operator who already has SELECT on the log. Ask for the workbook name and hash plus the completed run time and destination. Confirm the timestamp format before treating the log's text sort order as chronological. Compare the result against the documented destination watermark. A completed log entry alone cannot establish that new submissions landed.
 
 ```sql
 SELECT TOP (10) [time_of_run], [table_name], [final], [query_file_name], [query_file_md5]
