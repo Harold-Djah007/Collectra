@@ -1,0 +1,52 @@
+# Collectra launch tasks
+
+CommCare remains the official platform through the approved **December 31, 2026 cutover**. Normal Collectra operations start **January 1, 2027**. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
+
+## Complete at the recorded checkpoint
+
+- [x] Carry forward the merged location capture implementation and email branding. Preserve the verified 40-form compilation checkpoint.
+- [x] Reconcile the HQ rebuild and validation-cache candidates in draft #34. Run the focused CI suite, synthetic timing, and delayed-submission/retry check.
+- [x] Verify #35 at `ad41352e` with the full unit suite, lint, debug APK build, and API 29 emulator. Verify saved-form and queue preservation with synthetic data.
+- [x] Publish read-only launch verification, the December 31 catch-up procedure, and the tested submission-manifest comparison in draft #36.
+- [x] Verify draft #37 locally and in hosted checks. Test the pre-import project guard with matching, mismatched, and incomplete synthetic recovery archives.
+- [x] Verify the #34 receiver regression at `5618bebf` using real synthetic worker reassignment and a replay of the delayed submission.
+- [x] Merge the four draft heads locally for a combined check and verify the 36 production-tooling tests, deployment shell syntax, and Compose configuration.
+
+- [x] Publish and reconcile the persistent cross-workspace handover in draft #36.
+- [x] Confirm the December 31, 2026 cutover and January 1, 2027 start of normal operations.
+- [x] Verify the restore archive-pair preflight locally and validate the combined draft revisions with 40 production-tooling tests.
+- [x] Validate the reporting runbook SQL syntax and read-only command selection locally.
+- [x] Verify production HQ login reachability over HTTPS at the December 9 checkpoint.
+- [x] Confirm the existing CommCare Power BI model reads Azure SQL and its latest scheduled refresh succeeded on December 9.
+- [x] Verify the existing Power BI model's DirectQuery mappings for `kpi_ops`, `kpi_ops_tmp`, and `commcare_export_runs` from the model definitions.
+- [x] Match the observed export-log schema to Dimagi Data Export Tool and document which deployed details still need operator evidence.
+- [x] Pass the synthetic DET-to-SQL Server rehearsal and reproduce silent write rejection, checkpoint advancement, and recovery via verified-boundary replay.
+- [x] Implement the reporting reconciliation gate and verify that it catches both rejected synthetic SQL rows and accepts the repaired replay without duplicates.
+- [x] Document authorized paths to the deployed export job and workbook and verify the scoped catalog queries with a synthetic restricted SQL account.
+- [x] Record the owner-confirmed service identity and reporting database, access restrictions, and scope of the resource search.
+- [x] Verify that a rejected synthetic batch leaves reporting unchanged and a reconciled batch publishes once without changing legacy totals.
+- [x] Prepare the offline workbook inventory and acceptance matrix, and verify isolated replay of a late form at a tied exporter cursor.
+- [x] Publish the cutover checklist, approval gates and rollback procedure for reuse of the existing reporting model.
+
+## In progress
+
+- [ ] Update and publish the handover and task list after each meaningful development milestone until the project is complete.
+
+- [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
+
+## Waiting for authorized evidence or the cutover window
+
+- [ ] Run the synthetic emulator-to-HQ queued-form, reassignment, in-place resource update, and retry rehearsal once an approved isolated HQ receiver and two location-enabled releases are reachable from the emulator. Capture results by APK version, HQ build, and synthetic submission instance ID.
+
+- [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.
+
+- [ ] Compare the read-only worker assignment audit with the approved roster and confirm recorded site values for authorized existing submissions.
+- [ ] Verify the recent CommCare export log and the matching destination watermark and row count with approved read-only SQL access. Power BI export-log queries timed out on December 9.
+- [ ] Match the confirmed CommCare Export Tool account to its deployed job. Obtain the minimum cutover evidence from its authorized owner, including scheduler and job definition, exact workbook or versioned mapping, latest verified run and rollback boundary. Confirm SQL keys and report measures, and capture a closed CommCare reporting period as the baseline.
+- [ ] Inventory the deployed workbook and match every relevant output and filter against the authorized SQL and model contract. Confirm the source receipt cutoff and exporter cursor separately before the mapped rehearsal.
+- [ ] Run a synthetic Android-to-Collectra-HQ-to-SQL rehearsal using the confirmed exporter and SQL contract. Verify duplicates, failures and replays, case and repeat grain, captured location and existing Power BI calculations.
+- [ ] Apply the reconciliation gate in isolation using the confirmed Safisana mapping and destination grain. Keep the prior verified boundary and hold reporting publication on mismatch.
+- [ ] At the approved December 31 cutoff, reuse the existing semantic model and reports after validating the SQL feed mapping and rollback. Verify the same Collectra submission appears once after the next successful refresh or live query. Reconcile a closed CommCare reporting period against its baseline.
+- [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
+- [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.
+- [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
