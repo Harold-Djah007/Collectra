@@ -2,8 +2,11 @@
 
 import json
 import os
+import subprocess
+import sys
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
@@ -16,6 +19,18 @@ ROWS = [
     ("queued-before-reassignment", "2027-01-01T08:00:00", 20, "site-a"),
     ("new-after-reassignment", "2027-01-01T08:00:00", 30, "site-b"),
 ]
+RECONCILE = Path(__file__).resolve().parents[2] / "production/reconcile-submission-manifests.py"
+
+
+def reporting_rows(path, rows):
+    with path.open("w", encoding="utf-8") as stream:
+        for instance_id, received_on, units, site in rows:
+            row = {
+                "key": ["dbo.rehearsal_forms", instance_id],
+                "values": {"received_on": received_on, "units": units, "recorded_site": site},
+            }
+            stream.write(json.dumps(row) + "\n")
+    return path
 
 
 def form_document(row):
@@ -139,8 +154,20 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
                         "SELECT id, received_on, units, recorded_site FROM dbo.rehearsal_forms ORDER BY id"
                     ))]
 
+            def reconcile_staging():
+                after = reporting_rows(tmp_path / "sql-after.jsonl", snapshot())
+                result = subprocess.run(
+                    [sys.executable, RECONCILE, "--reporting-rows", source_manifest,
+                     before_manifest, "--after", after],
+                    capture_output=True, text=True, check=False,
+                )
+                assert result.stdout, result.stderr
+                return result.returncode, json.loads(result.stdout)
+
             assert export() == 0
             assert snapshot() == [ROWS[0]]
+            source_manifest = reporting_rows(tmp_path / "source.jsonl", ROWS[1:])
+            before_manifest = reporting_rows(tmp_path / "sql-before.jsonl", snapshot())
             forms.extend(form_document(row) for row in ROWS[1:])
             with target.begin() as connection:
                 connection.exec_driver_sql(
@@ -152,6 +179,9 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
             assert export() == 0
             assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
             assert snapshot() == [ROWS[0]]
+            status, report = reconcile_staging()
+            assert status == 2
+            assert report["counts"]["missing_after"] == 2
             with target.connect() as connection:
                 checkpoint = connection.execute(text(
                     "SELECT MAX(since_param) FROM dbo.commcare_export_runs"
@@ -168,10 +198,14 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
             assert requests[-1]["indexed_on_start"] == [ROWS[0][1]]
             expected = sorted(ROWS)
             assert snapshot() == expected
+            status, report = reconcile_staging()
+            assert status == 0
+            assert not report["needs_review"]
 
             assert export("--since", ROWS[1][1]) == 0
             assert requests[-1]["indexed_on_start"] == [ROWS[1][1]]
             assert snapshot() == expected
+            assert reconcile_staging()[0] == 0
             with target.connect() as connection:
                 totals = {tuple(row) for row in connection.execute(text(
                     "SELECT recorded_site, units, form_count FROM dbo.rehearsal_totals"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare approved form fingerprints without connecting to either system."""
+"""Reconcile form fingerprints or staged reporting rows using local manifests."""
 
 import argparse
 import csv
@@ -63,6 +63,42 @@ def read_raw_export(path):
     return manifest
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return fields
+
+
+def read_reporting_rows(path):
+    manifest = {}
+    with path.open(encoding="utf-8-sig") as stream:
+        for line_number, line in enumerate(stream, 1):
+            try:
+                row = json.loads(line, object_pairs_hook=unique_fields)
+            except ValueError:
+                raise ValueError(f"{path}: invalid JSON object at line {line_number}") from None
+            if not isinstance(row, dict) or row.keys() != {"key", "values"}:
+                raise ValueError(f"{path}: expected key and values at line {line_number}")
+            key, values = row["key"], row["values"]
+            if not isinstance(key, list) or len(key) < 2 or not all(
+                isinstance(part, str) and part and part.strip() == part for part in key
+            ):
+                raise ValueError(f"{path}: invalid logical key at line {line_number}")
+            key = tuple(key)
+            if key in manifest:
+                raise ValueError(f"{path}: duplicate logical key at line {line_number}")
+            if not isinstance(values, dict) or not values or not all(
+                name and name.strip() == name and (value is None or type(value) in (str, int, bool))
+                for name, value in values.items()
+            ):
+                raise ValueError(f"{path}: invalid reporting values at line {line_number}")
+            # Canonical JSON preserves type and distinguishes null from empty text.
+            canonical = json.dumps(values, sort_keys=True, separators=(",", ":"))
+            manifest[key] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return manifest
+
+
 def reconcile(source, before, after=None):
     shared = source.keys() & before.keys()
     missing = source.keys() - before.keys()
@@ -91,10 +127,16 @@ def main():
     parser.add_argument("source", type=Path, help="Approved source delta")
     parser.add_argument("before", type=Path, help="Complete target inventory at the start of the write window")
     parser.add_argument("--after", type=Path, help="Complete target inventory after the import")
-    parser.add_argument("--raw-exports", action="store_true", help="Compare directories from export_domain_forms_raw")
-    parser.add_argument("--include-ids", action="store_true", help="Include instance IDs in the private report")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument("--raw-exports", action="store_true", help="Compare directories from export_domain_forms_raw")
+    formats.add_argument("--reporting-rows", action="store_true", help="Verify staged reporting row manifests (JSONL)")
+    parser.add_argument("--include-ids", action="store_true", help="Include keys in the private report")
     args = parser.parse_args()
     read = read_raw_export if args.raw_exports else read_manifest
+    if args.reporting_rows:
+        if args.after is None:
+            parser.error("--reporting-rows requires --after")
+        read = read_reporting_rows
     try:
         source = read(args.source)
         before = read(args.before)
@@ -105,7 +147,7 @@ def main():
     details, needs_review = reconcile(source, before, after)
     report = {"counts": {name: len(ids) for name, ids in details.items()}, "needs_review": needs_review}
     if args.include_ids:
-        report["instance_ids"] = details
+        report["logical_keys" if args.reporting_rows else "instance_ids"] = details
     print(json.dumps(report, indent=2))
     return 2 if needs_review else 0
 

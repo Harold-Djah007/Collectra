@@ -93,3 +93,67 @@ class SubmissionManifestReconciliationTest(unittest.TestCase):
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
+
+    def compare_reporting(self, source, before, after, *options):
+        paths = [self.path / f"{name}.jsonl" for name in ("source", "before", "after")]
+        for path, rows in zip(paths, (source, before, after)):
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, SCRIPT, "--reporting-rows", *paths[:2], "--after", paths[2], *options],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_reporting_compares_composite_keys_and_canonical_field_order(self):
+        key = ["dbo.repeats", "form-1", "repeat-1"]
+        row = {"key": key, "values": {"site": None, "quantity": 3}}
+        second = {"key": [*key[:2], "repeat-2"], "values": {"site": "A", "quantity": 1}}
+        reordered = {"key": key, "values": {"quantity": 3, "site": None}}
+        result = self.compare_reporting([row, second], [], [second, reordered])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["counts"]["source_only"], 2)
+
+    def test_reporting_holds_wrong_values_missing_keys_and_unexpected_rows(self):
+        existing = {"key": ["dbo.forms", "protected"], "values": {"site": None}}
+        missing = {"key": ["dbo.forms", "missing"], "values": {"site": "site-a"}}
+        before_change = {"key": ["dbo.forms", "changed"], "values": {"quantity": 1}}
+        after_change = {**before_change, "values": {"quantity": True}}
+        changed = {**existing, "values": {"site": ""}}
+        unexpected = {"key": ["dbo.forms", "unexpected"], "values": {"site": None}}
+        result = self.compare_reporting([missing, before_change], [existing], [changed, unexpected, after_change])
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {
+            "counts": {"source_only": 2, "equivalent": 0, "conflicting": 0, "target_only": 1,
+                       "missing_after": 1, "unexpected_after": 1, "changed_after": 2},
+            "needs_review": True,
+        })
+
+    def test_reporting_overlap_holds_source_conflict_and_rejects_duplicate_keys(self):
+        before = {"key": ["dbo.forms", "protected"], "values": {"site": "old"}}
+        source = {**before, "values": {"site": "new"}}
+        result = self.compare_reporting([source], [before], [before], "--include-ids")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["logical_keys"]["conflicting"], [before["key"]])
+
+        result = self.compare_reporting([source], [before], [before, before])
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("duplicate logical key", result.stderr)
+        self.assertNotIn("protected", result.stderr)
+
+    def test_reporting_requires_readback_and_rejects_noncanonical_input(self):
+        source = self.path / "source.jsonl"
+        before = self.path / "before.jsonl"
+        after = self.path / "after.jsonl"
+        before.write_text("")
+        after.write_text("")
+        command = [sys.executable, SCRIPT, "--reporting-rows", source, before]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse(result.stdout)
+        for line in (
+            '{"key":["dbo.forms","fixture"],"values":{"site":"A","site":"B"}}',
+            '{"key":["dbo.forms","fixture"],"values":{"quantity":1.1}}',
+        ):
+            source.write_text(line + "\n")
+            result = subprocess.run(command + ["--after", after], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(result.stdout)

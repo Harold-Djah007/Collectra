@@ -241,10 +241,10 @@ WHERE o.type IN ('U', 'V')
 ORDER BY s.name, o.name, c.column_id;
 ```
 
-Check recent CommCare activity in the export log. Confirm the stored timestamp format and timezone before treating its text sort order as chronological. Inspect the destination object's documented ingestion watermark and count for the same completed export window. An export log entry alone cannot establish that new submission rows landed.
+Check recent CommCare activity in the export log. Confirm the stored timestamp format and timezone before treating its text sort order as chronological. Use the logged workbook name and hash to locate and verify the copy referenced by the scheduler. Inspect the destination object's documented ingestion watermark and count for the same completed export window. An export log entry alone cannot establish that new submission rows landed.
 
 ```sql
-SELECT TOP (10) [time_of_run], [table_name], [final]
+SELECT TOP (10) [time_of_run], [table_name], [final], [query_file_name], [query_file_md5]
 FROM dbo.commcare_export_runs
 WHERE [time_of_run] IS NOT NULL
 ORDER BY [time_of_run] DESC;

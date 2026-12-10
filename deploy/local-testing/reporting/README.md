@@ -2,6 +2,8 @@
 
 This test runs the actual Dimagi Data Export Tool against a synthetic, loopback HQ Forms API and a disposable local SQL Server database. It generates its workbook at runtime using a fixture schema. The test checks incremental export, an overlapping replay, same-timestamp submissions, unchanged pre-cutover data, and site totals based on the location stored on each form. It also reproduces a rejected SQL write that reports success and advances the exporter checkpoint, then verifies recovery from the last independently reconciled boundary. The synthetic view supplies expected totals for this test. The final rehearsal uses the approved Safisana contract, Collectra HQ, emulator submissions, and the existing Power BI calculations.
 
+The test runs the [reporting reconciliation command](../../../docs/safisana-reporting-transition.md#run-the-reporting-reconciliation-gate) against a source projection built from the synthetic forms and snapshots read from SQL Server. It checks that the command blocks after the rejected write, then accepts the replay and the unchanged result of another run.
+
 Prepare an isolated Python environment and install `pytest`, `pymssql` and the candidate exporter revision. The comparison candidate is pinned for reproducibility. Confirm the version and driver used by Safisana separately.
 
 ```bash

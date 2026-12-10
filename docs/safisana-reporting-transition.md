@@ -18,6 +18,23 @@ Retain existing SQL keys and view and model shapes where compatible. Keep the of
 
 In the local SQL Server rehearsal, the candidate exporter reported success and advanced its checkpoint even though a SQL constraint rejected two new rows. An explicit overlapping replay from the last reconciled boundary recovered both after the test constraint was removed. Use an independent source manifest and staging readback keyed at the destination grain. Compare expected keys and mapped field values before publication, hold missing or mismatched rows, and retain the previous verified boundary on failure. Demonstrate this guard with Safisana's deployed version and schema before approving the switch.
 
+### Run the reporting reconciliation gate
+
+Prepare three JSON Lines files privately. Project the approved source delta independently of the exporter. Read the target immediately before staging and again after the export. The two target files must cover the same approved scope, including protected baseline rows. Check the source inventory against the agreed receipt window and record where each file came from. The gate compares the supplied inventories, so an incomplete source projection cannot establish that the export was complete.
+
+Use the destination object name followed by the full logical key in `key`. Include the agreed reporting field projection in `values`, with the same SQL collation, timestamp and decimal normalization across the three inventories. Use exact integers, booleans, strings and JSON `null`. Encode decimal and timestamp values as canonical strings. Keep `null` distinct from empty text and include the recorded site field where the reporting contract uses it. A synthetic repeat row looks like this:
+
+```json
+{"key":["dbo.rehearsal_repeat","form-001","row-002"],"values":{"recorded_site":null,"units":12}}
+```
+
+```bash
+python3 deploy/production/reconcile-submission-manifests.py --reporting-rows \
+  "$source_rows" "$staging_before_rows" --after "$staging_after_rows"
+```
+
+Exit `0` means all expected rows agree. Exit `2` holds publication for a same-key source conflict or a missing, unexpected or changed staged row. Invalid manifests, including duplicate logical keys, also block authorization. The default output contains only counts. Use `--include-ids` in a private operator session when resolving individual records. On any nonzero exit, keep the previous independently verified checkpoint and hold promotion until the discrepancy is resolved and the gate passes. The command itself only reads the supplied files.
+
 Use the location recorded on each form. A queued form survives reassignment with its original snapshot. A new form records the new site. Preserve the legacy blank where there is no recorded snapshot, and preserve deliberately unassigned separately if the reporting contract supports it. Never infer a historical site from a worker's current assignment.
 
 ## Approval checklist
