@@ -16,3 +16,18 @@ Start a fresh SQL Server Developer container with its SQL listener bound only to
 ```bash
 python -m pytest -q deploy/local-testing/reporting/test_det_sql_rehearsal.py
 ```
+
+## Inventory the export workbook
+
+Using the isolated Python environment and the DET version from the deployed job, inspect the approved `.xlsx` query offline. The command records the workbook SHA-256, DET version, sheet and output table names, API selection, repeat expression, and compiled field mappings. It fails if a sheet would make the SQL inventory incomplete. Its output may contain private workbook filters and lookup values. Keep the input and output outside Git and use the job owner's sanitized copy for collaboration.
+
+```bash
+umask 077
+python deploy/local-testing/reporting/inspect_det_workbook.py "$approved_workbook" > "$private_inventory"
+```
+
+Pass `--with-organization` and `--export-root-if-no-subdocument` only if the job uses them. The inventory covers workbook sheets, including organization columns added to those sheets. Record separate user or location outputs, missing-value options, cursor settings, SQL rules, and Power BI measures from the job and reporting evidence. The command opens no HQ or SQL connection and runs no export. See the [mapping and acceptance checklist](../../../docs/safisana-reporting-transition.md#prepare-the-exact-mapping).
+
+```bash
+python -m pytest -q deploy/local-testing/reporting/test_det_workbook_inventory.py
+```

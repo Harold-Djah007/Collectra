@@ -30,6 +30,22 @@ Record the source form namespace and field path, workbook sheet and filters, SQL
 
 The account identity and reporting database were confirmed by the project owner. The owner's Azure audit request returned HTTP 403, the export log denied SELECT, and no scheduler was visible with the owner's Azure access. Request sanitized evidence from an existing authorized operator. Credentials and raw submissions are not required for this handover. Use the existing model definitions and approved isolated targets for acceptance.
 
+### Prepare the exact mapping
+
+Use the existing Power BI bindings as the downstream baseline. Keep these evidence levels separate when reviewing the workbook:
+
+| SQL object | Verified | Still to establish |
+| --- | --- | --- |
+| `dbo.kpi_ops` | Existing Power BI DirectQuery binding | Workbook input or upstream SQL dependency, row grain and measure lineage |
+| `dbo.kpi_ops_tmp` | Existing Power BI DirectQuery binding | Owner-provided definition and role in the job |
+| `dbo.commcare_export_runs` | Existing Power BI DirectQuery binding and DET checkpoint field pattern | Completed-run evidence and deployed cursor semantics from the operator |
+| `dbo.kpi_ops_hori` | Read-only access confirmed | SQL dependencies, grain and report usage |
+| `dbo.cc_morning_checks` | Read-only access confirmed | Workbook sheet and form namespace, including any relationship to the Morning Checks Daily candidate |
+
+When the `.xlsx` arrives, run the [offline workbook inventory](../deploy/local-testing/reporting/README.md#inventory-the-export-workbook) using the deployed DET version and applicable job options. Match the workbook hash or sanitized copy to the administrator's evidence. For each output column, record the workbook sheet and compiled expression, CommCare and Collectra namespaces and paths, destination schema and column, SQL type and null rule, the full logical key, and the downstream report measure or filter. Compare exact identifiers, lengths, precision and collation against the authorized SQL metadata. Confirm which export outputs and downstream transforms are added by the job outside the workbook. Review filters explicitly so a different form version, namespace or status cannot disappear silently.
+
+Record the receipt cutoff and exporter cursor separately, with their timestamp resolution, timezone and tie handling. Use the administrator's independently verified checkpoint as the replay baseline. Retain the exact field and key mapping privately until the operator confirms the workbook and destination contract. The verified object names above do not determine the upstream mapping.
+
 ## Rehearse changing the source
 
 Prefer reusing the existing exporter and field mappings if the operator confirms Data Export Tool and the Collectra API proves compatible. Keep the existing query workbook as the baseline. Duplicate the job configuration in isolation and substitute the Collectra HQ base URL, synthetic project and test identity. Use the confirmed API version, pagination options and ODBC driver for the final rehearsal. Use independent checkpoints and a synthetic SQL target reconstructed from the sanitized schema and reporting definitions. Freeze the expected schema for comparison. A change of HQ URL or workbook may change which checkpoints the exporter selects, and the SQL writer can perform schema operations or replace existing keys. Review its behavior with the pinned deployed version before authorizing any write.
@@ -37,6 +53,15 @@ Prefer reusing the existing exporter and field mappings if the operator confirms
 The repository's [local rehearsal](../deploy/local-testing/reporting/README.md) exercises the upstream exporter against a loopback synthetic HQ API and SQL Server. It uses the known reporting object names with synthetic SQL definitions. Staging writes stay separate from the reporting tables until the reconciliation gate passes. Before final acceptance, substitute the confirmed SQL contract and mapped job, an isolated Collectra HQ, and synthetic forms submitted from an Android emulator. Verify the actual report measures against those rows. Include representative form versions, cases and repeat rows, approvals or corrections if the export includes them, and a failed downstream write followed by replay. Keep test email and external integrations isolated.
 
 For Azure SQL and Power BI acceptance, use existing approved isolated resources and a local or test copy of the model definitions. Verify that the model reads only the synthetic target and check the report using its existing query mode, relationships, filters and DAX definitions. Trace each approved synthetic submission from HQ to SQL readback and its expected contribution in the report. Confirm the reconciliation gate holds a rejected batch and that recovery and repeat exports contribute exactly once. Compare a closed synthetic legacy period before and after. Keep Azure SQL and model acceptance pending until these steps run against the confirmed mapping.
+
+| Synthetic acceptance case | Required result |
+| --- | --- |
+| Eligible form with mapped inputs and an excluded namespace or status | The eligible contribution appears once at the expected SQL and report grain. The excluded form contributes zero. |
+| Optional inputs and historical location | Mapped nulls, blank text, zero and false retain their intended meaning. An offline form retains its captured site across reassignment. A legacy form without a site remains blank. |
+| Two repeat rows and an overlapping retry, where repeats are in scope | Both distinct composite keys appear once. A divergent value for an existing key holds publication. |
+| A form becomes visible at the same exporter cursor as the last batch | Replay includes it once even if its server receipt timestamp is earlier. Historical totals stay unchanged. |
+| A downstream write fails or writes only part of a batch | The gate holds publication and preserves the previous verified boundary. Recovery from that boundary reconciles all expected rows. |
+| Closed legacy period and post-cutover dashboard window | The existing measures and filters agree with expected SQL results, including empty periods and date and site filters. Legacy totals and report bindings stay fixed. |
 
 Retain existing SQL keys and view and model shapes where compatible. Keep the official CommCare history through the approved receipt watermark, including migrated forms. Seed the Collectra feed from an explicitly recorded boundary and reconcile overlaps by stable source identity plus the existing destination grain. Separate indexed or modified cursors from server receipt time. Persist a checkpoint only after destination writes are durable. A retry must produce zero extra records or changed totals. Treat same-key differences as exceptions until an operator verifies the intended update. Do not blindly upsert imported history over previously exported rows. Check SQL collation and the full composite keys of repeat rows before measuring duplicates.
 

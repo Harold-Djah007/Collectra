@@ -252,6 +252,25 @@ def test_det_replay_preserves_history_and_captured_site(tmp_path):
             assert snapshot() == expected
             assert publish_rehearsal_batch()[0] == 0
             assert report_totals() == expected_totals
+
+            # This form becomes visible later with the same indexed-on cursor.
+            # Its earlier receipt time must not exclude it from the indexed replay.
+            late = ("late-at-index-boundary", "2027-01-01T07:59:00", 7, "site-a")
+            forms.append({**form_document(late), "indexed_on": ROWS[1][1]})
+            source_manifest = reporting_rows(tmp_path / "source-with-late.jsonl", [*ROWS[1:], late])
+            assert export("--since", ROWS[1][1]) == 0
+            assert requests[-1]["indexed_on_start"] == [ROWS[1][1]]
+            assert snapshot() == sorted([*ROWS, late])
+            assert report_totals() == expected_totals
+            assert publish_rehearsal_batch()[0] == 0
+            with_late = (
+                legacy_totals[0] | {("2027-01-01", "site-a", 27, 2), ("2027-01-01", "site-b", 30, 1)},
+                legacy_totals[1] | {("2027-01-01", 57, 3)},
+            )
+            assert report_totals() == with_late
+            assert export("--since", ROWS[1][1]) == 0
+            assert publish_rehearsal_batch()[0] == 0
+            assert report_totals() == with_late
     finally:
         target.dispose()
         with admin.connect() as connection:
