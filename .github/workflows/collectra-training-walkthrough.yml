@@ -1,0 +1,87 @@
+name: Record Collectra Android training walkthrough
+
+on:
+  push:
+    branches: [codex/collectra-training-walkthrough]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android emulator
+        run: |
+          sdk_root="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          "$sdk_root/cmdline-tools/latest/bin/sdkmanager" --install 'emulator' 'platform-tools' 'system-images;android-29;google_apis;x86_64'
+          printf '%s\n' "$sdk_root/cmdline-tools/latest/bin" "$sdk_root/emulator" "$sdk_root/platform-tools" >> "$GITHUB_PATH"
+      - name: Build Android app and practice package
+        run: |
+          python3 commcare-android/training/build_practice_ccz.py
+          cd commcare-android
+          ./gradlew --no-daemon :app:assembleCommcareDebug :app:assembleCommcareDebugAndroidTest
+
+      - name: Install and start an isolated emulator
+        shell: bash
+        run: |
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/collectra-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name collectra-offline \
+            --package 'system-images;android-29;google_apis;x86_64' --device 'pixel_2' \
+            --path "$ANDROID_AVD_HOME/collectra-offline.avd"
+          emulator -list-avds | grep -Fx collectra-offline
+          adb start-server
+          emulator -accel-check
+          emulator -avd collectra-offline -port 5554 -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect -no-metrics \
+            > "$RUNNER_TEMP/collectra-emulator.log" 2>&1 &
+          emulator_pid=$!
+          deadline=$((SECONDS + 480))
+          while (( SECONDS < deadline )) && kill -0 "$emulator_pid" 2>/dev/null; do
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then
+              adb shell input keyevent 82
+              exit 0
+            fi
+            sleep 3
+          done
+          tail -100 "$RUNNER_TEMP/collectra-emulator.log"
+          adb devices -l
+          exit 1
+
+      - name: Record synthetic practice on Android
+        shell: bash
+        run: |
+          directory=commcare-android/app/build/outputs/apk
+          adb install "$directory/commcare/debug/app-commcare-debug.apk"
+          adb install "$directory/androidTest/commcare/debug/app-commcare-debug-androidTest.apk"
+          runner=$(adb shell pm list instrumentation org.commcare.dalvik.debug | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p')
+          test -n "$runner"
+          adb shell settings put system show_touches 1
+          adb shell screenrecord --size 720x1280 --time-limit 180 /sdcard/collectra-walkthrough.mp4 &
+          recorder=$!
+          adb shell am instrument -w -r -e class org.commcare.androidTests.TrainingWalkthroughTest "$runner" |
+            tee "$RUNNER_TEMP/collectra-walkthrough.log"
+          adb shell pkill -INT screenrecord || true
+          wait "$recorder" || true
+          adb pull /sdcard/collectra-walkthrough.mp4 "$RUNNER_TEMP/collectra-walkthrough.mp4"
+          grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-walkthrough.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collectra-training-walkthrough
+          path: |
+            ${{ runner.temp }}/collectra-walkthrough.mp4
+            ${{ runner.temp }}/collectra-walkthrough.log
+          retention-days: 7
