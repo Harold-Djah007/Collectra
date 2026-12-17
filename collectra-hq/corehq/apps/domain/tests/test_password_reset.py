@@ -1,4 +1,8 @@
+import re
+from urllib.parse import urlsplit
 from unittest.mock import Mock, patch
+
+from django.contrib.auth.tokens import default_token_generator
 
 from django.test import TestCase, override_settings
 
@@ -179,3 +183,50 @@ class PasswordResetTest(TestCase):
             for call in render.call_args_list:
                 self.assertEqual(call.args[1]['domain'], 'collectra.test')
                 self.assertEqual(call.args[1]['protocol'], 'https')
+
+    @override_settings(IS_SAAS_ENVIRONMENT=True, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https',
+                       COLLECTRA_USE_CONFIGURED_PASSWORD_RESET_ORIGIN=True,
+                       ALLOWED_HOSTS=['testserver', 'collectra.test'])
+    def test_collectra_rendered_link_resets_real_test_user_password_once(self):
+        email = 'reset-lifecycle@example.test'
+        web_user = WebUser.create(self.domain, email, 'Before-Reset-Password-51!', None, None)
+        self.addCleanup(web_user.delete, self.domain, deleted_by=None)
+        user = next(iter(get_active_users_by_email(email)))
+        prefix = 'corehq.apps.domain.forms.'
+        # Deliberately simulate a stale Sites row and insecure reverse-proxy request.
+        # Capture the real rendered email without delivering it or mocking its token.
+        with patch(prefix + 'get_request') as request, \
+                patch(prefix + 'get_current_site') as site, \
+                patch(prefix + 'project_logo_emails_context', return_value={}), \
+                patch(prefix + 'send_html_email_async.delay') as send:
+            request.return_value.is_secure.return_value = False
+            site.return_value.domain = 'example.com'
+            site.return_value.name = 'Collectra'
+            send_password_reset_email([user])
+
+        send.assert_called_once()
+        body = send.call_args.kwargs['text_content']
+        match = re.search(
+            r'https://collectra\.test(/accounts/password_reset_confirm/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/)',
+            body,
+        )
+        self.assertIsNotNone(match, 'Actual reset email must contain the public HTTPS reset URL')
+        path = match.group(1)
+        token = path.rstrip('/').split('/')[-1]
+        self.assertTrue(default_token_generator.check_token(user, token))
+        response = self.client.get(path, secure=True, HTTP_HOST='collectra.test')
+        self.assertEqual(response.status_code, 302)
+        confirm_path = urlsplit(response['Location']).path
+        self.assertIn('/set-password/', confirm_path)
+        password = 'After-Reset-Password-84!'
+        with patch('corehq.apps.domain.views.settings.send_html_email_async.delay'):
+            response = self.client.post(
+                confirm_path,
+                {'new_password1': password, 'new_password2': password},
+                secure=True, HTTP_HOST='collectra.test',
+            )
+        self.assertEqual(response.status_code, 302)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(password))
+        self.assertFalse(user.check_password('Before-Reset-Password-51!'))
+        self.assertFalse(default_token_generator.check_token(user, token))
