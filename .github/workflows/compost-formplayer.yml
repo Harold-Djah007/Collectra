@@ -1,0 +1,130 @@
+name: Compost registration native Formplayer validation
+
+on:
+  pull_request:
+    paths:
+      - "collectra-hq/corehq/apps/app_manager/compost_registration.py"
+      - "collectra-hq/corehq/apps/app_manager/tests/test_compost_registration.py"
+      - "collectra-hq/corehq/apps/app_manager/management/commands/stage_safisana_compost_plant.py"
+      - "deploy/local-testing/recovery/processing-plant/**"
+      - ".github/workflows/compost-formplayer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  formplayer:
+    name: Compile original and upgraded compost form with production-pinned Formplayer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install XML parser
+        run: python -m pip install lxml==6.1.1
+      - name: Start disposable Formplayer and dependencies
+        run: |
+          docker network create compost-ci
+          docker run -d --network compost-ci --name postgres \
+            -e POSTGRES_DB=formplayer -e POSTGRES_USER=commcarehq \
+            -e POSTGRES_PASSWORD=local-test-password postgres:14
+          docker run -d --network compost-ci --name redis redis:7
+          for attempt in {1..40}; do
+            if docker exec postgres pg_isready -U commcarehq -d formplayer; then
+              break
+            fi
+            sleep 2
+          done
+          docker run -d --network compost-ci --name formplayer \
+            -p 127.0.0.1:8080:8080 \
+            -e COMMCARE_HOST=http://127.0.0.1:8000 \
+            -e AUTH_KEY=compost-ci-auth-key \
+            -e EXTERNAL_REQUEST_MODE=replace-host \
+            -e POSTGRESQL_HOST=postgres -e POSTGRESQL_PORT=5432 \
+            -e POSTGRESQL_DATABASE=formplayer -e POSTGRESQL_USERNAME=commcarehq \
+            -e POSTGRESQL_PASSWROD=local-test-password \
+            -e POSTGRESQL_PASSWORD=local-test-password -e REDIS_HOSTNAME=redis \
+            -e 'JAVA_TOOL_OPTIONS=-Xms256m -Xmx1024m' \
+            dimagi/formplayer@sha256:b5e9a96c77160dd74c426c606b2712075021558da5d4a3db4d8ce622e4905319 \
+            java org.springframework.boot.loader.launch.JarLauncher
+      - name: Verify structural checks and native form validation
+        run: |
+          python - <<'PY'
+          import base64
+          import hashlib
+          import hmac
+          import importlib.util
+          import json
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          from lxml import etree
+
+          modules = Path('collectra-hq/corehq/apps/app_manager')
+          def load(name):
+              spec = importlib.util.spec_from_file_location(name, modules / (name + '.py'))
+              module = importlib.util.module_from_spec(spec)
+              spec.loader.exec_module(module)
+              return module
+
+          upgrade = load('compost_registration')
+          readiness = load('form_readiness')
+          export = json.loads(Path(
+              'deploy/local-testing/recovery/processing-plant/processing-plant-form-recovery.json'
+          ).read_text(encoding='utf-8'))
+          assert export['app_id'] == upgrade.APP_ID
+          original = next(form['xml'] for form in export['forms'] if form['form_id'] == upgrade.FORM_ID)
+          revised = upgrade.upgrade_source(original)
+          def to_native(source):
+              problems = readiness.inspect_form_xml(source)
+              assert not problems, problems
+              if isinstance(source, str):
+                  source = source.encode('utf-8')
+              # Match HQ's read-only form-readiness command: strip designer-only attributes.
+              root = etree.fromstring(source, etree.XMLParser(remove_comments=True))
+              for node in root.iter():
+                  for key in list(node.attrib):
+                      if key.startswith('{' + upgrade.V + '}'):
+                          del node.attrib[key]
+              return etree.tostring(root, encoding='UTF-8')
+
+          def validate(form_xml):
+              digest = base64.b64encode(hmac.new(
+                  b'compost-ci-auth-key', form_xml, hashlib.sha256
+              ).digest()).decode('ascii')
+              request = urllib.request.Request(
+                  'http://127.0.0.1:8080/validate_form', data=form_xml,
+                  headers={'Content-Type': 'application/xml', 'X-MAC-DIGEST': digest},
+              )
+              for attempt in range(60):
+                  try:
+                      with urllib.request.urlopen(request, timeout=15) as response:
+                          return json.load(response)
+                  except urllib.error.HTTPError as error:
+                      if error.code < 500:
+                          raise RuntimeError(f'Formplayer HTTP {error.code}: {error.read()!r}') from error
+                      last_error = error
+                  except (OSError, urllib.error.URLError) as error:
+                      last_error = error
+                  time.sleep(3)
+              raise RuntimeError('Formplayer did not become ready') from last_error
+
+          for name, source in [('original', original), ('upgraded', revised)]:
+              result = validate(to_native(source))
+              print(name, json.dumps(result))
+              assert result.get('validated') is True, f'{name} failed native validation'
+              assert not result.get('fatal_error'), f'{name} returned a fatal error'
+          PY
+      - name: Show Formplayer diagnostics on failure
+        if: failure()
+        run: docker logs formplayer
+      - name: Remove disposable containers
+        if: always()
+        run: |
+          docker rm -f formplayer postgres redis || true
+          docker network rm compost-ci || true
