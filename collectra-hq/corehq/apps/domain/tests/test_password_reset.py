@@ -88,7 +88,6 @@ class PasswordResetTest(TestCase):
         self.assertIn(included_mobile_worker.username, results_usernames)
         self.assertIn(web_user.username, results_usernames)
 
-
     @override_settings(IS_SAAS_ENVIRONMENT=False, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
     def test_reset_email_uses_configured_public_address(self):
         user = Mock(pk=1)
@@ -110,3 +109,50 @@ class PasswordResetTest(TestCase):
                 context = call.args[1]
                 self.assertEqual(context['domain'], 'collectra.test')
                 self.assertEqual(context['protocol'], 'https')
+
+
+    @override_settings(IS_SAAS_ENVIRONMENT=False, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
+    def test_rendered_self_hosted_reset_email_link(self):
+        user = Mock(pk=1, username='worker@example.test')
+        user.has_usable_password.return_value = True
+        user.get_username.return_value = user.username
+        prefix = 'corehq.apps.domain.forms.'
+        with patch(prefix + 'get_request') as request, \
+                patch(prefix + 'get_current_site') as site, \
+                patch(prefix + 'CouchUser.from_django_user') as couch_user, \
+                patch(prefix + 'default_token_generator.make_token', return_value='abc-testtoken'), \
+                patch(prefix + 'project_logo_emails_context', return_value={}), \
+                patch(prefix + 'send_html_email_async.delay') as send:
+            request.return_value.is_secure.return_value = False
+            site.return_value.domain = 'example.com'
+            site.return_value.name = 'Collectra'
+            couch_user.return_value.get_email.return_value = user.username
+            send_password_reset_email([user])
+
+        send.assert_called_once()
+        self.assertEqual(send.call_args.args[1], user.username)
+        for body in (send.call_args.args[2], send.call_args.kwargs['text_content']):
+            self.assertIn('https://collectra.test/', body)
+            self.assertIn('abc-testtoken', body)
+            self.assertNotIn('http://example.com/', body)
+            self.assertNotIn('https://example.com/', body)
+
+    @override_settings(IS_SAAS_ENVIRONMENT=True, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
+    def test_saas_reset_email_preserves_request_site(self):
+        user = Mock(pk=1)
+        user.has_usable_password.return_value = True
+        prefix = 'corehq.apps.domain.forms.'
+        with patch(prefix + 'get_request') as request, \
+                patch(prefix + 'get_current_site') as site, \
+                patch(prefix + 'CouchUser.from_django_user') as couch_user, \
+                patch(prefix + 'default_token_generator.make_token', return_value='abc-testtoken'), \
+                patch(prefix + 'project_logo_emails_context', return_value={}), \
+                patch(prefix + 'render_to_string', return_value='message') as render, \
+                patch(prefix + 'send_html_email_async.delay'):
+            request.return_value.is_secure.return_value = False
+            site.return_value.domain = 'saas.test'
+            couch_user.return_value.get_email.return_value = 'worker@example.test'
+            send_password_reset_email([user])
+            for call in render.call_args_list:
+                self.assertEqual(call.args[1]['domain'], 'saas.test')
+                self.assertEqual(call.args[1]['protocol'], 'http')
