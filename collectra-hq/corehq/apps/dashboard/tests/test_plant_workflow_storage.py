@@ -5,11 +5,15 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.test import TestCase
+from lxml import etree
 
 from corehq.apps.app_manager.models import Application
 from corehq.apps.dashboard import reopen_requests
 from corehq.apps.domain.shortcuts import create_domain
+from corehq.apps.ota.views import get_restore_response
 from corehq.apps.receiverwrapper.util import submit_form_locally
+from corehq.apps.users.models import CommCareUser
+from corehq.apps.users.util import normalize_username
 from corehq.form_processor.models import CommCareCase, XFormInstance
 from corehq.form_processor.tests.utils import sharded
 
@@ -59,7 +63,28 @@ class PlantWorkflowStorageTest(TestCase):
         self.assertEqual(form.state, XFormInstance.NORMAL)
         return form
 
+    def restore_cases(self, worker, case_id):
+        # Use HQ's real full mobile restore path and its cache, not a mock.
+        response, _ = get_restore_response(
+            self.domain, worker, version='2.0', force_cache=True, fail_hard=True,
+        )
+        try:
+            self.assertEqual(response.status_code, 200)
+            xml = b''.join(response.streaming_content) if response.streaming else response.content
+        finally:
+            response.close()
+        root = etree.fromstring(xml)
+        return root.xpath('//*[local-name()="case" and @case_id=$case_id]', case_id=case_id)
+
     def test_compost_reopening_restores_original_case_and_keeps_registration(self):
+        worker = CommCareUser.create(
+            self.domain,
+            username=normalize_username('plant-qa-' + uuid4().hex[:8], self.domain),
+            password=uuid4().hex,
+            created_by=None, created_via=None,
+        )
+        self.addCleanup(worker.delete, self.domain, deleted_by=None)
+        self.user_id = worker.user_id
         case_id = uuid4().hex
         case_name = 'QA-COMPOST-01'
         original = self.submit(QA_FORM_XMLNS, f'''
@@ -80,6 +105,8 @@ class PlantWorkflowStorageTest(TestCase):
         case = CommCareCase.objects.get_case(case_id, self.domain)
         self.assertTrue(case.closed)
         self.assertEqual(case.get_case_property('phase'), 'finished')
+        # Prime a full restore while the case is closed. Reopening must invalidate it.
+        self.assertEqual(self.restore_cases(worker, case_id), [])
         request_form = self.submit(reopen_requests.COMPOST_REQUEST_XMLNS, f'''
             <existing_batch_name>{case_name}</existing_batch_name>
             <batch_start_date>2026-12-01</batch_start_date><reason>Synthetic QA</reason>''')
@@ -119,6 +146,12 @@ class PlantWorkflowStorageTest(TestCase):
         previous = XFormInstance.objects.get_form(active_bagging.deprecated_form_id, self.domain)
         self.assertEqual(previous.state, XFormInstance.DEPRECATED)
         self.assertEqual(previous.get_xml(), original_closing_xml)
+        restored_cases = self.restore_cases(worker, case_id)
+        self.assertEqual(len(restored_cases), 1)
+        restored = restored_cases[0]
+        self.assertEqual(restored.xpath('.//*[local-name()="phase"]/text()'), ['bagging'])
+        self.assertEqual(restored.xpath('.//*[local-name()="kg_bagged_total"]/text()'), ['123'])
+        self.assertEqual(restored.xpath('.//*[local-name()="bags_filled_total"]/text()'), ['17'])
 
     def test_four_air_quality_locations_are_stored_with_all_measurements(self):
         # This exercises real HQ submission and persistence, not client-side
