@@ -132,7 +132,7 @@
 
     {% if show_reopen_requests %}
       <details id="reopen-requests" class="collectra-activity-disclosure collectra-alerts collectra-reopen-requests"
-               aria-label="Drying-bed reopening requests" data-bind="css: {'is-history': activeView() === 'history'}">
+               aria-label="Drying-bed and compost reopening requests" data-bind="css: {'is-history': activeView() === 'history'}">
         <summary class="collectra-activity-heading">
           <span class="collectra-activity-title">Reopening requests</span>
           <span class="collectra-activity-counts">
@@ -204,7 +204,7 @@
                   </label>
                   <button type="button" class="collectra-refresh" data-bind="click: findCases, disable: suggestionsLoading">Find bed or batch</button>
                   <div>
-                    <p>Select the original closed bed or batch, then review its history.</p>
+                    <p>Select the original closed bed or batch, then review its history. For compost requests, the name must match the worker-provided batch name.</p>
                     <p data-bind="visible: suggestionsLoading">Looking for closed cases…</p>
                     <p data-bind="visible: suggestionsError" role="alert">Could not load matching beds or batches. Try searching again.</p>
                     <ul class="collectra-reopen-suggestions" data-bind="foreach: suggestions">
