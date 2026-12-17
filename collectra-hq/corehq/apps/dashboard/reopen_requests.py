@@ -22,6 +22,7 @@ LOOKBACK_DAYS = 30
 MAX_FORMS_PER_DATABASE = 100
 MAX_REQUESTS = 30
 MAX_CANDIDATES = 10
+SAFISANA_DOMAIN = 'safisana'
 BED_VALUES = {f'dry_bed_{number}' for number in range(1, 7)} | {'other'}
 COMPOST_REQUEST_XMLNS = 'http://openrosa.org/formdesigner/AAFAE8F7-5D4B-45FC-BAF7-9AA399D426BB'
 REQUEST_CASE_TYPES = {
@@ -49,7 +50,7 @@ def reopen_requests_page(domain, view='pending', cursor=None):
     """Return a bounded queue or one page of handled request history."""
     if view not in ('pending', 'history'):
         raise ValueError('Invalid reopening request view')
-    if domain != 'safisana':
+    if domain != SAFISANA_DOMAIN:
         return [], None
     filters = Q(domain=domain, app_id=APP_ID, xmlns__in=tuple(REQUEST_CASE_TYPES),
                 state=XFormInstance.NORMAL if view == 'pending' else XFormInstance.ARCHIVED)
@@ -116,7 +117,7 @@ def request_from_form(form):
 
 
 def validate_reopen_request(form):
-    if (form.domain != 'safisana' or form.app_id != APP_ID
+    if (form.domain != SAFISANA_DOMAIN or form.app_id != APP_ID
             or form.xmlns not in REQUEST_CASE_TYPES or form.state != XFormInstance.NORMAL):
         raise ValueError('This is not an active Safisana reopening request')
     request = request_from_form(form)
@@ -138,7 +139,7 @@ def validate_request_case(worker_request, case):
 
 
 def closing_form_for_reopen(case):
-    if case.domain != 'safisana' or case.type not in REQUEST_CASE_TYPES.values() or not case.closed:
+    if case.domain != SAFISANA_DOMAIN or case.type not in REQUEST_CASE_TYPES.values() or not case.closed:
         raise ValueError('Select an original, closed Safisana drying-bed or compost case')
     closings = [tx for tx in case.get_closing_transactions() if not tx.revoked]
     if len(closings) != 1:
@@ -188,7 +189,7 @@ def closed_case_suggestions(domain, worker_request, search_name=None):
 
 
 def recent_reopen_requests(domain):
-    if domain != 'safisana':
+    if domain != SAFISANA_DOMAIN:
         return []
     cutoff = timezone.now() - timedelta(days=LOOKBACK_DAYS)
     forms = []
