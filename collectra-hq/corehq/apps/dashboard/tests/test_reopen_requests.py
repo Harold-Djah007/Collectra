@@ -4,10 +4,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from lxml import etree
 
 from corehq.apps.app_manager.management.commands.stage_safisana_reopen_requests import APP_ID, REQUEST_XMLNS
 from corehq.apps.dashboard.reopen_requests import (
-    COMPOST_REQUEST_XMLNS, archive_closing_form_and_refresh, closed_case_suggestions,
+    BAGGING_XMLNS, COMPOST_REQUEST_XMLNS, archive_closing_form_and_refresh,
+    build_compost_reopening_revision, closed_case_suggestions,
     closing_form_for_reopen, edit_compost_closing_form_and_refresh, reopen_requests_page,
     request_from_form, validate_reopen_request,
     validate_request_case,
@@ -325,9 +327,44 @@ def test_supervisor_preview_rejects_wrong_compost_case_before_reading_closure():
         closing.assert_not_called()
 
 
+def synthetic_bagging_closure():
+    return f'''<data xmlns="{BAGGING_XMLNS}">
+      <bagging><last_material_processed>yes</last_material_processed>
+        <phase>finished</phase><new_kg_bagged>123</new_kg_bagged>
+        <new_bags_filled>17</new_bags_filled></bagging>
+      <case xmlns="http://commcarehq.org/case/transaction/v2" case_id="original">
+        <update><phase>finished</phase><kg_bagged_total>123</kg_bagged_total>
+          <bags_filled_total>17</bags_filled_total></update><close/>
+      </case>
+    </data>'''.encode()
+
+
+def test_compost_revision_keeps_historical_answers_and_totals_but_restores_phase():
+    original = synthetic_bagging_closure()
+    revised = build_compost_reopening_revision(original, 'original')
+    root = etree.fromstring(revised)
+    ns = {'b': BAGGING_XMLNS, 'c': 'http://commcarehq.org/case/transaction/v2'}
+    before = etree.fromstring(original)
+    assert etree.tostring(root.find('b:bagging', ns)) == etree.tostring(before.find('b:bagging', ns))
+    assert root.xpath('.//c:case/c:update/c:phase/text()', namespaces=ns) == ['bagging']
+    assert root.xpath('.//c:case/c:update/c:kg_bagged_total/text()', namespaces=ns) == ['123']
+    assert root.xpath('.//c:case/c:update/c:bags_filled_total/text()', namespaces=ns) == ['17']
+    assert not root.xpath('.//c:case/c:close', namespaces=ns)
+
+
+@pytest.mark.parametrize('original', [
+    synthetic_bagging_closure().replace(BAGGING_XMLNS.encode(), b'http://unknown.invalid'),
+    synthetic_bagging_closure().replace(b'<last_material_processed>yes', b'<last_material_processed>no'),
+    synthetic_bagging_closure().replace(b'<bags_filled_total>17</bags_filled_total>', b''),
+    synthetic_bagging_closure().replace(b'<phase>finished</phase>', b'<phase>unknown</phase>'),
+])
+def test_compost_revision_rejects_unrecognized_or_incomplete_closing_data(original):
+    with pytest.raises(ValueError, match='review'):
+        build_compost_reopening_revision(original, 'original')
+
+
 def test_compost_closing_form_cannot_be_archived_and_uses_single_case_safety():
-    case_xml = 'http://commcarehq.org/case/transaction/v2'
-    xml = (f'<data><case xmlns="{case_xml}" case_id="original"><close/></case></data>').encode()
+    xml = synthetic_bagging_closure()
     closing = Mock(domain='safisana', state=XFormInstance.NORMAL)
     closing.get_xml.return_value = xml
     case = SimpleNamespace(domain='safisana', type='compost', closed=True, case_id='original',
