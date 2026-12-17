@@ -1,8 +1,11 @@
-from django.test import TestCase
+from unittest.mock import Mock, patch
+
+from django.test import TestCase, override_settings
 
 from corehq import privileges
 
 from corehq.apps.domain.auth import get_active_users_by_email
+from corehq.apps.domain.forms import send_password_reset_email
 from corehq.apps.domain.shortcuts import create_domain
 from corehq.apps.users.models import WebUser, CommCareUser
 from corehq.apps.users.util import generate_mobile_username
@@ -84,3 +87,26 @@ class PasswordResetTest(TestCase):
         results_usernames = [user.username for user in results]
         self.assertIn(included_mobile_worker.username, results_usernames)
         self.assertIn(web_user.username, results_usernames)
+
+
+    @override_settings(IS_SAAS_ENVIRONMENT=False, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
+    def test_reset_email_uses_configured_public_address(self):
+        user = Mock(pk=1)
+        user.has_usable_password.return_value = True
+        prefix = 'corehq.apps.domain.forms.'
+        with patch(prefix + 'get_request') as request, \
+                patch(prefix + 'get_current_site') as site, \
+                patch(prefix + 'CouchUser.from_django_user') as couch_user, \
+                patch(prefix + 'default_token_generator.make_token', return_value='test-token'), \
+                patch(prefix + 'project_logo_emails_context', return_value={}), \
+                patch(prefix + 'render_to_string', return_value='message') as render, \
+                patch(prefix + 'send_html_email_async.delay'):
+            request.return_value.is_secure.return_value = False
+            site.return_value.domain = 'example.com'
+            couch_user.return_value.get_email.return_value = 'worker@example.com'
+            send_password_reset_email([user])
+            self.assertEqual(render.call_count, 3)
+            for call in render.call_args_list:
+                context = call.args[1]
+                self.assertEqual(context['domain'], 'collectra.test')
+                self.assertEqual(context['protocol'], 'https')
