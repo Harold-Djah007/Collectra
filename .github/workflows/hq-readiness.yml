@@ -175,6 +175,7 @@ jobs:
             corehq/apps/app_manager/tests/test_repair_safisana_operational_questions.py \
             corehq/apps/app_manager/tests/test_stage_safisana_close_only.py \
             corehq/apps/app_manager/tests/test_reconcile_safisana_reopen_request.py \
+            corehq/apps/domain/tests/test_password_reset.py \
             corehq/apps/dashboard/tests/test_dashboard_permissions.py \
             corehq/apps/dashboard/tests/test_operational_alerts.py \
             corehq/apps/dashboard/tests/test_reopen_requests.py \
