@@ -1584,6 +1584,12 @@ def send_password_reset_email(active_users):
             continue
         request = get_request()
         current_site = get_current_site(request)
+        reset_domain = current_site.domain
+        reset_protocol = 'https' if request.is_secure() else 'http'
+        # Self-hosted Collectra must not use a stale Django Sites hostname.
+        if not settings.IS_SAAS_ENVIRONMENT:
+            reset_domain = settings.BASE_ADDRESS
+            reset_protocol = settings.DEFAULT_PROTOCOL
         couch_user = CouchUser.from_django_user(user)
         if not couch_user:
             continue
@@ -1594,12 +1600,12 @@ def send_password_reset_email(active_users):
 
         c = {
             'email': user_email,
-            'domain': current_site.domain,
+            'domain': reset_domain,
             'site_name': current_site.name,
             'uid': urlsafe_base64_encode(force_bytes(user.pk)),
             'user': user,
             'token': default_token_generator.make_token(user),
-            'protocol': 'https' if request.is_secure() else 'http',
+            'protocol': reset_protocol,
         }
         c.update(project_logo_emails_context(None, couch_user=couch_user))
         subject = render_to_string(subject_template_name, c)
