@@ -1,4 +1,5 @@
 """Real storage checks for Processing - Plant, on disposable test databases only."""
+import hashlib
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -70,7 +71,10 @@ class PlantWorkflowStorageTest(TestCase):
             </case>''')
         close = self.submit(QA_FORM_XMLNS, f'''
             <case xmlns="{CASE_XMLNS}" case_id="{case_id}" user_id="{self.user_id}"
-                  date_modified="2026-12-01T09:03:00Z"><close/></case>''')
+                  date_modified="2026-12-01T09:03:00Z">
+              <update><bag_count>17</bag_count></update><close/></case>
+            <bagging><last_material_processed>yes</last_material_processed>
+              <bag_count>17</bag_count></bagging>''')
         case = CommCareCase.objects.get_case(case_id, self.domain)
         self.assertTrue(case.closed)
         request_form = self.submit(reopen_requests.COMPOST_REQUEST_XMLNS, f'''
@@ -85,7 +89,10 @@ class PlantWorkflowStorageTest(TestCase):
             reopen_requests.validate_request_case(request_form, case)
             closing = reopen_requests.closing_form_for_reopen(case)
             self.assertEqual(closing.form_id, close.form_id)
-            reopen_requests.archive_closing_form_and_refresh(case, closing, self.user_id)
+            original_closing_xml = closing.get_xml()
+            reopen_requests.edit_compost_closing_form_and_refresh(
+                case, closing, self.user_id, hashlib.sha256(original_closing_xml).hexdigest(),
+            )
             request_form.archive(user_id=self.user_id)
             handled, _ = reopen_requests.reopen_requests_page(self.domain, 'history')
             self.assertIn(request_form.form_id, [row['form_id'] for row in handled])
@@ -96,8 +103,15 @@ class PlantWorkflowStorageTest(TestCase):
         self.assertEqual(str(reopened.dynamic_case_properties()['quantity_kg']), '123')
         self.assertEqual(XFormInstance.objects.get_form(original.form_id, self.domain).state,
                          XFormInstance.NORMAL)
-        self.assertEqual(XFormInstance.objects.get_form(close.form_id, self.domain).state,
-                         XFormInstance.ARCHIVED)
+        self.assertEqual(str(reopened.dynamic_case_properties()['bag_count']), '17')
+        active_bagging = XFormInstance.objects.get_form(close.form_id, self.domain)
+        self.assertEqual(active_bagging.state, XFormInstance.NORMAL)
+        self.assertEqual(str(active_bagging.form_data['bagging']['bag_count']), '17')
+        self.assertEqual(active_bagging.form_data['bagging']['last_material_processed'], 'yes')
+        self.assertTrue(active_bagging.deprecated_form_id)
+        previous = XFormInstance.objects.get_form(active_bagging.deprecated_form_id, self.domain)
+        self.assertEqual(previous.state, XFormInstance.DEPRECATED)
+        self.assertEqual(previous.get_xml(), original_closing_xml)
 
     def test_four_air_quality_locations_are_stored_with_all_measurements(self):
         # This exercises real HQ submission and persistence, not client-side
