@@ -27,6 +27,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [x] Verify that a rejected synthetic batch leaves reporting unchanged and a reconciled batch publishes once without changing legacy totals.
 - [x] Prepare the offline workbook inventory and acceptance matrix, and verify isolated replay of a late form at a tied exporter cursor.
 - [x] Publish the cutover checklist, approval gates and rollback procedure for reuse of the existing reporting model.
+- [x] Record the Collectra Android interface and five synthetic practice flows. Verify all five practice saves in API 29 emulator logs at `6ae069c1`.
 
 ## In progress
 
@@ -36,6 +37,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 
 ## Waiting for authorized evidence or the cutover window
 
+- [ ] Compare the approved CommCare and Collectra releases for the complete form inventory. Use an approved isolated HQ receiver to verify supervisor reopening and subsequent mobile sync with synthetic cases. No separate Azure staging environment has been verified.
 - [ ] Run the synthetic emulator-to-HQ queued-form, reassignment, in-place resource update, and retry rehearsal once an approved isolated HQ receiver and two location-enabled releases are reachable from the emulator. Capture results by APK version, HQ build, and synthetic submission instance ID.
 
 - [ ] Confirm the launch time and UTC sync cutoff before scheduling cutover.

@@ -20,6 +20,12 @@ The isolated merge of #34 at `5618bebf`, #35 at `ad41352e`, #36 at `6d603f70`, a
 
 A second local integration check used #34 at `5618bebf`, #35 at `ad41352e`, #36 at `8fc03919`, and #37 at `b01a4d80`. The four branches combined cleanly. All 40 production-tooling tests passed, as did shell syntax checks and Compose configuration validation. The check started no services.
 
+## December 17 Android staff walkthrough
+
+- Verified `codex/collectra-training-walkthrough` at `6ae069c1ba143e95835a348a14ab97169d218e67`, a separate development branch with no PR. The workflow built Collectra and ran one API 29 emulator test covering five offline practice forms. All five saved as complete in the Android log. The Morning Checks example shows the equipment-specific status choices and the required follow-up for an attention answer. The run captured the interface and all five flows across three video segments. Package integrity, workflow lint and diff whitespace passed. [Verified CI and recording artifact](https://github.com/Harold-Djah007/Collectra/actions/runs/50070940049)
+- An earlier run reported a test pass while the practice forms failed to save because they lacked XForm translations. The verified fixture adds translations, and the test now checks for the save error. The practice pack uses synthetic forms and data. The drying-bed and compost recordings show what a worker enters. Supervisor review, reopening the original case and post-reopen sync still require an isolated HQ rehearsal. [Earlier CI](https://github.com/Harold-Djah007/Collectra/actions/runs/50068929376)
+- No separate Azure staging environment has been verified. Use an existing approved non-production HQ receiver or an isolated local test stack for the next rehearsal. Obtain the approved CommCare and Collectra app exports, compare form names and fields to verify the full presentation inventory, then seed synthetic closed cases in the isolated receiver to verify the authorized reopen and sync path. The reporting rehearsal still needs the administrator's sanitized job definition, workbook and last verified checkpoint.
+
 ## Recovery and reporting access
 
 - No approved logical backup, matching BlobDB archive, or isolated recovery target was available from this workspace. The latest synthetic restore checks exercise the command preflight. The December 1 PostgreSQL restore remains the recorded database recovery evidence. Full recovery awaits the approved archive set and an existing empty recovery stack.
