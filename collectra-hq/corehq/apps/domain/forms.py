@@ -1587,7 +1587,8 @@ def send_password_reset_email(active_users):
         reset_domain = current_site.domain
         reset_protocol = 'https' if request.is_secure() else 'http'
         # Self-hosted Collectra must not use a stale Django Sites hostname.
-        if not settings.IS_SAAS_ENVIRONMENT:
+        if (not settings.IS_SAAS_ENVIRONMENT
+                or getattr(settings, 'COLLECTRA_USE_CONFIGURED_PASSWORD_RESET_ORIGIN', False)):
             reset_domain = settings.BASE_ADDRESS
             reset_protocol = settings.DEFAULT_PROTOCOL
         couch_user = CouchUser.from_django_user(user)
