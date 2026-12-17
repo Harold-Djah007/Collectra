@@ -132,7 +132,7 @@
 
     {% if show_reopen_requests %}
       <details id="reopen-requests" class="collectra-activity-disclosure collectra-alerts collectra-reopen-requests"
-               aria-label="Drying-bed reopening requests" data-bind="css: {'is-history': activeView() === 'history'}">
+               aria-label="Drying-bed and compost reopening requests" data-bind="css: {'is-history': activeView() === 'history'}">
         <summary class="collectra-activity-heading">
           <span class="collectra-activity-title">Reopening requests</span>
           <span class="collectra-activity-counts">
@@ -166,7 +166,7 @@
         </div>
         <details class="collectra-reopen-help">
           <summary>How reopening works</summary>
-          <p>Read the worker's reason, select Review and reopen, then check the original case and its closing form. Archiving the closing form removes its answers from active reports. Handled requests move to History, where you can load older records.</p>
+          <p>Read the worker's reason, select Review and reopen, then check the original case and its closing form. Drying-bed reopening archives its closing form; compost reopening corrects the case-close action and restores the Bagging phase while keeping measurements active. Handled requests move to History, where you can load older records.</p>
         </details>
         <p class="collectra-alerts-message" data-bind="visible: loading &amp;&amp; !loaded()">Loading requests…</p>
         <p class="collectra-alerts-message collectra-alerts-error" data-bind="visible: error">
@@ -204,7 +204,7 @@
                   </label>
                   <button type="button" class="collectra-refresh" data-bind="click: findCases, disable: suggestionsLoading">Find bed or batch</button>
                   <div>
-                    <p>Select the original closed bed or batch, then review its history.</p>
+                    <p>Select the original closed bed or batch, then review its history. For compost requests, the name must match the worker-provided batch name.</p>
                     <p data-bind="visible: suggestionsLoading">Looking for closed cases…</p>
                     <p data-bind="visible: suggestionsError" role="alert">Could not load matching beds or batches. Try searching again.</p>
                     <ul class="collectra-reopen-suggestions" data-bind="foreach: suggestions">
@@ -229,10 +229,12 @@
                       <input type="hidden" name="request_id" data-bind="value: $parent.form_id" />
                       <input type="hidden" name="case_id" data-bind="value: case_id" />
                       <input type="hidden" name="closing_form_id" data-bind="value: closing_form_id" />
+                      <input type="hidden" name="closing_form_sha256" data-bind="value: closing_form_sha256" />
                       <label><input type="checkbox" name="acknowledge_archive" value="yes" required />
-                        I checked this is the original case and reviewed the closing form. Archiving that whole form removes its readings from active reports.
+                        <span data-bind="visible: reopen_mode === 'archive'">I checked this is the original case and reviewed the closing form. Archiving that whole form removes its readings from active reports.</span>
+                        <span data-bind="visible: reopen_mode === 'preserve'">I checked this is the original compost batch and reviewed its bagging submission. Remove its case-close action, restore the case to the Bagging phase, and retain the submitted measurements and original version history.</span>
                       </label>
-                      <button type="submit" class="collectra-reopen-confirm">Archive closing form and reopen this case</button>
+                      <button type="submit" class="collectra-reopen-confirm" data-bind="text: reopen_mode === 'preserve' ? 'Reopen compost batch and retain measurements' : 'Archive closing form and reopen this case'"></button>
                     </form>
                   </div>
                 </div>

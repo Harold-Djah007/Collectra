@@ -254,7 +254,8 @@ $(function () {
                     if (generation !== reopenModel.requestGeneration) { return; }
                     var requests = _.map(data.requests, function (request) {
                         request.when = new Date(request.received_on).toLocaleString();
-                        request.bedLabel = request.bed === "other" ? "Other drying bed"
+                        request.bedLabel = request.case_type === "compost" ? "Compost batch"
+                            : request.bed === "other" ? "Other drying bed"
                             : "Drying bed " + request.bed.replace("dry_bed_", "");
                         request.statusLabel = request.status === "handled" ? "Handled" : "Pending";
                         request.reviewOpen = ko.observable(false);

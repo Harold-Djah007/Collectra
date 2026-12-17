@@ -71,7 +71,7 @@ class SubmissionPost(object):
                  location=None, submit_ip=None, openrosa_headers=None,
                  last_sync_token=None, received_on=None, date_header=None,
                  partial_submission=False, case_db=None, force_logs=False,
-                 timing_context=None, instance_json=None):
+                 timing_context=None, instance_json=None, expected_previous_form_sha256=None):
         assert domain, "'domain' is required"
         assert instance, instance
         assert not isinstance(instance, HttpRequest), instance
@@ -87,6 +87,7 @@ class SubmissionPost(object):
         self.openrosa_headers = openrosa_headers or {}
         self.instance = instance
         self.instance_json = instance_json
+        self.expected_previous_form_sha256 = expected_previous_form_sha256
         self.attachments = attachments or {}
         self.auth_context = auth_context or DefaultAuthContext()
         self.path = path
@@ -303,7 +304,9 @@ class SubmissionPost(object):
         ledgers = []
         submission_type = 'unknown'
         openrosa_kwargs = {}
-        with result.get_locked_forms() as xforms:
+        locked_forms = (result.get_locked_forms(expected_previous_form_sha256=self.expected_previous_form_sha256)
+                        if self.expected_previous_form_sha256 is not None else result.get_locked_forms())
+        with locked_forms as xforms:
             if len(xforms) > 1:
                 self.track_load(len(xforms) - 1)
             if self.case_db:

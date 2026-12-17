@@ -1,19 +1,24 @@
+import hashlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from lxml import etree
 
 from corehq.apps.app_manager.management.commands.stage_safisana_reopen_requests import APP_ID, REQUEST_XMLNS
 from corehq.apps.dashboard.reopen_requests import (
-    archive_closing_form_and_refresh, closed_case_suggestions, closing_form_for_reopen,
-    reopen_requests_page, request_from_form, validate_reopen_request,
+    BAGGING_XMLNS, COMPOST_REQUEST_XMLNS, archive_closing_form_and_refresh,
+    build_compost_reopening_revision, closed_case_suggestions,
+    closing_form_for_reopen, edit_compost_closing_form_and_refresh, reopen_requests_page,
+    request_from_form, validate_reopen_request,
+    validate_request_case,
 )
 from corehq.form_processor.models import XFormInstance
 
 
 def form(data):
-    return SimpleNamespace(form_id='request-id', form_data=data,
+    return SimpleNamespace(form_id='request-id', form_data=data, xmlns=REQUEST_XMLNS,
                            received_on=datetime(2026, 9, 25, tzinfo=UTC))
 
 
@@ -40,7 +45,7 @@ def test_non_string_bed_values_cannot_crash_request_history(bed):
 
 def test_malformed_forms_do_not_hide_older_requests():
     forms = [SimpleNamespace(
-        form_id=f'request-{number:03}', form_data={},
+        form_id=f'request-{number:03}', form_data={}, xmlns=REQUEST_XMLNS,
         received_on=datetime(2026, 7, 1, tzinfo=UTC) - timedelta(minutes=number),
     ) for number in range(101)]
     forms[100].form_data = {'bed_number': 'dry_bed_1', 'reason': 'Closed too soon'}
@@ -60,10 +65,10 @@ def test_malformed_forms_do_not_hide_older_requests():
 
 def test_page_cursor_does_not_skip_unread_forms_on_another_shard():
     start = datetime(2026, 7, 1, tzinfo=UTC)
-    newer = [SimpleNamespace(form_id=f'new-{number:03}', form_data={},
+    newer = [SimpleNamespace(form_id=f'new-{number:03}', form_data={}, xmlns=REQUEST_XMLNS,
                              received_on=start - timedelta(minutes=number))
              for number in range(100)]
-    older = SimpleNamespace(form_id='older-valid', received_on=start - timedelta(days=1),
+    older = SimpleNamespace(form_id='older-valid', received_on=start - timedelta(days=1), xmlns=REQUEST_XMLNS,
                             form_data={'bed_number': 'dry_bed_1', 'reason': 'Closed too soon'})
     with patch('corehq.apps.dashboard.reopen_requests.get_db_aliases_for_partitioned_query',
                return_value=['a', 'b']), patch(
@@ -87,7 +92,7 @@ def test_archived_worker_request_remains_visible_as_handled():
 
 def test_handled_history_pages_include_requests_older_than_thirty_days():
     forms = [SimpleNamespace(
-        form_id=f'request-{number:03}',
+        form_id=f'request-{number:03}', xmlns=REQUEST_XMLNS,
         form_data={'bed_number': 'dry_bed_1', 'reason': 'Closed too soon'},
         received_on=datetime(2026, 7, 1, tzinfo=UTC) - timedelta(days=number),
         state=XFormInstance.ARCHIVED,
@@ -227,3 +232,180 @@ def test_closed_case_search_refuses_oversized_name():
     request.state = XFormInstance.ARCHIVED
     with pytest.raises(ValueError, match='active Safisana'):
         closed_case_suggestions('safisana', request)
+
+
+def compost_request(name='QA-COMPOST-01', reason='Closed by mistake'):
+    request = form({'existing_batch_name': name, 'reason': reason,
+                    'batch_start_date': '2026-12-01'})
+    request.domain, request.app_id, request.xmlns = 'safisana', APP_ID, COMPOST_REQUEST_XMLNS
+    request.state = XFormInstance.NORMAL
+    return request
+
+
+def test_compost_request_uses_existing_form_contract_and_no_bed_number():
+    request = compost_request()
+    parsed = validate_reopen_request(request)
+    assert parsed['case_type'] == 'compost'
+    assert parsed['name'] == 'QA-COMPOST-01'
+    assert parsed['bed'] == ''
+    assert parsed['date'] == '2026-12-01'
+    request.state = XFormInstance.ARCHIVED
+    assert request_from_form(request)['status'] == 'handled'
+    with pytest.raises(ValueError, match='active Safisana'):
+        validate_reopen_request(request)
+
+
+@pytest.mark.parametrize('name,reason', [
+    ('', 'reason'), ('   ', 'reason'), (None, 'reason'), ('x' * 121, 'reason'),
+    ('QA-COMPOST-01', ''), ('QA-COMPOST-01', []),
+])
+def test_compost_requires_valid_batch_name_and_reason(name, reason):
+    assert request_from_form(compost_request(name, reason)) is None
+
+
+def test_reopening_queue_includes_both_exact_namespaces():
+    drying = form({'bed_number': 'dry_bed_1', 'reason': 'Closed too soon'})
+    drying.form_id = 'drying-id'
+    compost = compost_request()
+    with patch('corehq.apps.dashboard.reopen_requests.get_db_aliases_for_partitioned_query',
+               return_value=['shard']), patch(
+                   'corehq.apps.dashboard.reopen_requests.XFormInstance.objects.using'
+               ) as using:
+        using.return_value.filter.return_value.order_by.return_value.__getitem__.return_value = [
+            drying, compost,
+        ]
+        requests, _ = reopen_requests_page('safisana')
+        assert {request['case_type'] for request in requests} == {'dryingbed', 'compost'}
+        assert set(dict(using.return_value.filter.call_args.args[0].children)['xmlns__in']) == {
+            REQUEST_XMLNS, COMPOST_REQUEST_XMLNS,
+        }
+
+
+def test_compost_search_queries_only_closed_compost_cases():
+    request = compost_request()
+    with patch('corehq.apps.dashboard.reopen_requests.get_db_aliases_for_partitioned_query',
+               return_value=['shard']), patch(
+                   'corehq.apps.dashboard.reopen_requests.CommCareCase.objects.using'
+               ) as using:
+        using.return_value.filter.return_value.order_by.return_value.__getitem__.return_value = [
+            SimpleNamespace(case_id='original', name='QA-COMPOST-01', opened_on=None,
+                            closed_on=datetime(2026, 12, 1, tzinfo=UTC)),
+        ]
+        assert closed_case_suggestions('safisana', request)[0]['case_id'] == 'original'
+        using.return_value.filter.assert_called_once_with(
+            domain='safisana', type='compost', closed=True, deleted=False,
+            closed_on__isnull=False, name__iexact='QA-COMPOST-01',
+        )
+
+
+def test_compost_request_cannot_reopen_wrong_case_or_wrong_case_type():
+    request = compost_request()
+    case = SimpleNamespace(domain='safisana', type='compost', name='QA-COMPOST-01',
+                           deleted=False)
+    assert validate_request_case(request, case)['case_type'] == 'compost'
+    for attribute, invalid in (
+        ('type', 'dryingbed'), ('name', 'unrelated'), ('domain', 'other'), ('deleted', True),
+    ):
+        original = getattr(case, attribute)
+        setattr(case, attribute, invalid)
+        with pytest.raises(ValueError):
+            validate_request_case(request, case)
+        setattr(case, attribute, original)
+
+
+def test_supervisor_preview_rejects_wrong_compost_case_before_reading_closure():
+    from corehq.apps.dashboard.views import _reopen_candidates
+
+    request = compost_request()
+    case = SimpleNamespace(domain='safisana', type='dryingbed', name='QA-COMPOST-01',
+                           deleted=False)
+    with patch('corehq.apps.dashboard.views.XFormInstance.objects.get_form', return_value=request), \
+            patch('corehq.apps.dashboard.views.CommCareCase.objects.get_case', return_value=case), \
+            patch('corehq.apps.dashboard.views.closing_form_for_reopen') as closing:
+        with pytest.raises(ValueError, match='case type'):
+            _reopen_candidates('safisana', 'request-id', 'original')
+        closing.assert_not_called()
+
+
+def synthetic_bagging_closure():
+    return f'''<data xmlns="{BAGGING_XMLNS}">
+      <bagging><last_material_processed>yes</last_material_processed>
+        <phase>finished</phase><new_kg_bagged>123</new_kg_bagged>
+        <new_bags_filled>17</new_bags_filled></bagging>
+      <case xmlns="http://commcarehq.org/case/transaction/v2" case_id="original">
+        <update><phase>finished</phase><kg_bagged_total>123</kg_bagged_total>
+          <bags_filled_total>17</bags_filled_total></update><close/>
+      </case>
+    </data>'''.encode()
+
+
+def test_compost_revision_keeps_historical_answers_and_totals_but_restores_phase():
+    original = synthetic_bagging_closure()
+    revised = build_compost_reopening_revision(original, 'original')
+    root = etree.fromstring(revised)
+    ns = {'b': BAGGING_XMLNS, 'c': 'http://commcarehq.org/case/transaction/v2'}
+    before = etree.fromstring(original)
+    assert etree.tostring(root.find('b:bagging', ns)) == etree.tostring(before.find('b:bagging', ns))
+    assert root.xpath('.//c:case/c:update/c:phase/text()', namespaces=ns) == ['bagging']
+    assert root.xpath('.//c:case/c:update/c:kg_bagged_total/text()', namespaces=ns) == ['123']
+    assert root.xpath('.//c:case/c:update/c:bags_filled_total/text()', namespaces=ns) == ['17']
+    assert not root.xpath('.//c:case/c:close', namespaces=ns)
+
+
+@pytest.mark.parametrize('original', [
+    synthetic_bagging_closure().replace(BAGGING_XMLNS.encode(), b'http://unknown.invalid'),
+    synthetic_bagging_closure().replace(b'<last_material_processed>yes', b'<last_material_processed>no'),
+    synthetic_bagging_closure().replace(b'<bags_filled_total>17</bags_filled_total>', b''),
+    synthetic_bagging_closure().replace(b'<phase>finished</phase>', b'<phase>unknown</phase>'),
+])
+def test_compost_revision_rejects_unrecognized_or_incomplete_closing_data(original):
+    with pytest.raises(ValueError, match='review'):
+        build_compost_reopening_revision(original, 'original')
+
+
+def test_compost_closing_form_cannot_be_archived_and_uses_single_case_safety():
+    xml = synthetic_bagging_closure()
+    closing = Mock(domain='safisana', state=XFormInstance.NORMAL)
+    closing.get_xml.return_value = xml
+    case = SimpleNamespace(domain='safisana', type='compost', closed=True, case_id='original',
+                           get_closing_transactions=lambda: [SimpleNamespace(revoked=False, form=closing)])
+    assert closing_form_for_reopen(case) is closing
+    with pytest.raises(ValueError, match='retain their bagging measurements'):
+        archive_closing_form_and_refresh(case, closing, 'test-supervisor')
+    closing.archive.assert_not_called()
+    closing.get_xml.return_value = xml.replace(b'<close/>', b'<create/><close/>')
+    with pytest.raises(ValueError, match='created a case'):
+        closing_form_for_reopen(case)
+
+
+def test_compost_correction_refuses_stale_review_before_submit():
+    case = SimpleNamespace(type='compost')
+    closing = Mock()
+    closing.get_xml.return_value = b'<original/>'
+    with patch('corehq.apps.dashboard.reopen_requests.submit_form_locally') as submit:
+        with pytest.raises(ValueError, match='changed'):
+            edit_compost_closing_form_and_refresh(case, closing, 'supervisor', 'stale')
+        submit.assert_not_called()
+
+
+def test_expected_form_revision_guard_rejects_stale_or_archived_form_before_deprecation():
+    from corehq.form_processor.parsers.form import locked_form
+
+    original = Mock(is_normal=True)
+    original.get_xml.return_value = b'<original/>'
+    form = SimpleNamespace(form_id='synthetic', domain='collectra-qa')
+    interface = Mock()
+    expected = hashlib.sha256(b'<different/>').hexdigest()
+    with patch('corehq.form_processor.parsers.form.XFormInstance.objects.get_form',
+               return_value=original), patch(
+                   'corehq.form_processor.parsers.form._handle_id_conflict'
+               ) as conflict, patch('corehq.form_processor.parsers.form.release_lock'):
+        with pytest.raises(ValueError, match='changed'):
+            with locked_form(form, interface, expected):
+                raise AssertionError('A stale form must never proceed to editing')
+        conflict.assert_not_called()
+        original.is_normal = False
+        with pytest.raises(ValueError, match='changed'):
+            with locked_form(form, interface, hashlib.sha256(b'<original/>').hexdigest()):
+                raise AssertionError('An archived form must never proceed to editing')
+        conflict.assert_not_called()

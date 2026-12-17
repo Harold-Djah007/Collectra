@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import logging
 from contextlib import contextmanager
 
@@ -17,7 +18,7 @@ from dimagi.utils.couch import release_lock
 
 
 @contextmanager
-def locked_form(xform, interface):
+def locked_form(xform, interface, expected_previous_form_sha256=None):
     """Context manager that locks a form and checks/prepares for duplicates
 
     The lock is acquired on context manager enter and released on exit.
@@ -30,6 +31,13 @@ def locked_form(xform, interface):
     context = [xform]
     lock = interface.acquire_lock_for_xform(xform.form_id)
     try:
+        if expected_previous_form_sha256 is not None:
+            # Compare-and-edit under the same submission lock as normal form
+            # edits. Never overwrite a newer revision or create a new form.
+            existing = XFormInstance.objects.get_form(xform.form_id, xform.domain)
+            if (not existing.is_normal or
+                    hashlib.sha256(existing.get_xml()).hexdigest() != expected_previous_form_sha256):
+                raise ValueError('The closing submission changed; review it again before approving')
         if interface.is_duplicate(xform.form_id):
             new_form, dup_form = _handle_id_conflict(xform, xform.domain)
             if dup_form:
@@ -48,14 +56,16 @@ class FormProcessingResult(object):
         self.submitted_form = submitted_form
         self.interface = FormProcessorInterface(self.submitted_form.domain)
 
-    def get_locked_forms(self):
+    def get_locked_forms(self, expected_previous_form_sha256=None):
         """Get a context manager whose context is a list of forms
 
         The first form in the list is the newly submitted form, and will
         always be present. The second is a form with a duplicate form ID
         (if one exists); it will be omitted if there is no duplicate.
         """
-        return locked_form(self.submitted_form, self.interface)
+        if expected_previous_form_sha256 is None:
+            return locked_form(self.submitted_form, self.interface)
+        return locked_form(self.submitted_form, self.interface, expected_previous_form_sha256)
 
 
 @tracer.wrap(name='submission.process_form_xml')

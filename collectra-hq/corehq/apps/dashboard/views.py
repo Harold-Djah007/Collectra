@@ -1,3 +1,4 @@
+import hashlib
 import logging
 
 from django.contrib import messages
@@ -34,8 +35,10 @@ from corehq.apps.dashboard.reopen_requests import (
     archive_closing_form_and_refresh,
     closed_case_suggestions,
     closing_form_for_reopen,
+    edit_compost_closing_form_and_refresh,
     reopen_requests_page,
     validate_reopen_request,
+    validate_request_case,
 )
 from corehq.apps.domain.decorators import (
     LoginAndDomainMixin,
@@ -51,6 +54,7 @@ from corehq.apps.locations.permissions import (
     user_can_edit_location_types,
 )
 from corehq.apps.registration.models import SelfSignupWorkflow
+from corehq.apps.receiverwrapper.exceptions import LocalSubmissionError
 from corehq.apps.users.decorators import require_permission
 from corehq.apps.users.models import HqPermissions
 from corehq.apps.users.permissions import SUBMISSION_HISTORY_PERMISSION
@@ -144,6 +148,7 @@ def _reopen_candidates(domain, request_id, case_id):
     worker_request = XFormInstance.objects.get_form(request_id, domain)
     validate_reopen_request(worker_request)
     case = CommCareCase.objects.get_case(case_id, domain)
+    validate_request_case(worker_request, case)
     closing_form = closing_form_for_reopen(case)
     return worker_request, case, closing_form
 
@@ -159,9 +164,13 @@ def dashboard_reopen_preview(request, domain):
             domain, request.GET.get('request_id'), request.GET.get('case_id'))
     except (CaseNotFound, XFormNotFound, MissingFormXml, ValueError, etree.XMLSyntaxError) as error:
         return JsonResponse({'error': str(error)}, status=400)
+    if case.type == 'compost' and not has_privilege(request, privileges.DATA_CLEANUP):
+        return HttpResponseForbidden()
     return JsonResponse({
         'case_id': case.case_id,
         'case_name': case.name,
+        'reopen_mode': 'preserve' if case.type == 'compost' else 'archive',
+        'closing_form_sha256': hashlib.sha256(closing_form.get_xml()).hexdigest(),
         'closing_form_id': closing_form.form_id,
         'case_url': reverse('case_data', args=[domain, case.case_id]),
         'form_url': reverse('render_form_data', args=[domain, closing_form.form_id]),
@@ -197,8 +206,15 @@ def dashboard_reopen_approved(request, domain):
             domain, request.POST.get('request_id'), case_id)
         if (request.POST.get('closing_form_id') != closing_form.form_id
                 or request.POST.get('acknowledge_archive') != 'yes'):
-            raise ValueError('Review the closing submission and confirm the archive warning')
-        archive_closing_form_and_refresh(case, closing_form, request.couch_user._id)
+            raise ValueError('Review the closing submission and confirm the reopening action')
+        if case.type == 'compost':
+            if not has_privilege(request, privileges.DATA_CLEANUP):
+                return HttpResponseForbidden()
+            edit_compost_closing_form_and_refresh(
+                case, closing_form, request.couch_user._id, request.POST.get('closing_form_sha256'),
+            )
+        else:
+            archive_closing_form_and_refresh(case, closing_form, request.couch_user._id)
         try:
             worker_request.archive(user_id=request.couch_user._id)
             cache.delete(f'collectra:reopen-requests:{domain}:v1')
@@ -211,10 +227,17 @@ def dashboard_reopen_approved(request, domain):
         logger.info('Safisana reopening approved: request=%s case=%s closing_form=%s supervisor=%s',
                     request.POST.get('request_id'), case.case_id, closing_form.form_id,
                     request.couch_user._id)
-        messages.success(request, f'Archived the closing submission for {case.name}. '
-                         'Sync the worker device to see the reopened case.')
+        if case.type == 'compost':
+            messages.success(request, f'Reopened {case.name} while retaining its bagging submission. '
+                             'Sync the worker device to see the reopened case.')
+        else:
+            messages.success(request, f'Archived the closing submission for {case.name}. '
+                             'Sync the worker device to see the reopened case.')
+    except LocalSubmissionError:
+        logger.exception('Could not verify reopening submission correction')
+        messages.error(request, 'Could not verify the reopening correction. Review the case and request before retrying.')
     except (CaseNotFound, XFormNotFound, MissingFormXml, ValueError, etree.XMLSyntaxError) as error:
-        messages.error(request, f'Case was not reopened: {error}')
+        messages.error(request, f'Reopening was not completed or verified: {error}')
     return HttpResponseRedirect(reverse('dashboard_domain', args=[domain]))
 
 

@@ -7,20 +7,19 @@ from lxml import etree
 from corehq.apps.app_manager.management.commands.inspect_safisana_reopen_case import (
     without_single_case_close,
 )
-from corehq.apps.dashboard.reopen_requests import request_from_form, validate_reopen_request
+from corehq.apps.dashboard.reopen_requests import validate_reopen_request
 from corehq.form_processor.exceptions import CaseNotFound, MissingFormXml, XFormNotFound
 from corehq.form_processor.models import CommCareCase, XFormInstance
 
 
 def verify_previous_reopening(request_form, case, closing_form):
     """Require explicit IDs and evidence that the original close was archived."""
-    validate_reopen_request(request_form)
-    request = request_from_form(request_form)
+    request = validate_reopen_request(request_form)
     if not request['name'] or request['name'].casefold() != case.name.casefold():
         raise ValueError('The worker request name must match the original case name')
-    if (case.domain != 'safisana' or case.type != 'dryingbed' or case.deleted
+    if (case.domain != 'safisana' or case.type != request['case_type'] or case.deleted
             or case.closed or not case.opened_on or case.opened_on > request_form.received_on):
-        raise ValueError('Expected the original, currently open Safisana drying-bed case')
+        raise ValueError('Expected the original, currently open Safisana case matching the request type')
     if closing_form.domain != 'safisana' or closing_form.state != XFormInstance.ARCHIVED:
         raise ValueError('The original closing submission must already be archived')
     xml = closing_form.get_xml()

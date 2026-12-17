@@ -182,6 +182,7 @@ jobs:
             corehq/apps/dashboard/tests/test_dashboard_permissions.py \
             corehq/apps/dashboard/tests/test_operational_alerts.py \
             corehq/apps/dashboard/tests/test_reopen_requests.py \
+            corehq/apps/dashboard/tests/test_plant_workflow_storage.py \
             corehq/motech/tests/test_auth.py \
             corehq/apps/receiverwrapper/tests/test_auth.py \
             corehq/apps/api/tests/test_auth.py \
