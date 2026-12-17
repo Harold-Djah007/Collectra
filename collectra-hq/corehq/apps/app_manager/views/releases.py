@@ -318,7 +318,11 @@ def save_copy(request, domain, app_id):
     try:
         user_id = request.couch_user.get_id
         with report_build_time(domain, app._id, 'new_release'):
-            copy = make_app_build(app, comment, user_id)
+            copy = make_app_build(app, comment, user_id, rebuild_version=request.POST.get('rebuild_version'))
+        if copy is None:
+            return JsonResponse({
+                'error': _("The application version has changed. Reload the page and try again.")
+            }, status=409)
         CouchUser.get(user_id).set_has_built_app()
         if toggles.APPLICATION_RELEASE_LOGS.enabled(domain):
             ApplicationReleaseLog.objects.create(
@@ -378,7 +382,16 @@ def save_copy(request, domain, app_id):
 
 
 @avoid_parallel_build_request
-def make_app_build(app, comment, user_id):
+def make_app_build(app, comment, user_id, rebuild_version=None):
+    if rebuild_version is not None:
+        app = get_app(app.domain, app.get_id)
+        if app.copy_of or app.is_remote_app():
+            raise Http404
+        latest_build = get_latest_build_version(app.domain, app.get_id)
+        if rebuild_version != str(app.version) or latest_build != app.version:
+            return None
+        app.save(increment_version=True)
+
     copy = app.make_build(
         comment=comment,
         user_id=user_id,
