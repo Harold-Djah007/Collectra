@@ -36,6 +36,7 @@ from corehq.apps.dashboard.reopen_requests import (
     closing_form_for_reopen,
     reopen_requests_page,
     validate_reopen_request,
+    validate_request_case,
 )
 from corehq.apps.domain.decorators import (
     LoginAndDomainMixin,
@@ -144,6 +145,7 @@ def _reopen_candidates(domain, request_id, case_id):
     worker_request = XFormInstance.objects.get_form(request_id, domain)
     validate_reopen_request(worker_request)
     case = CommCareCase.objects.get_case(case_id, domain)
+    validate_request_case(worker_request, case)
     closing_form = closing_form_for_reopen(case)
     return worker_request, case, closing_form
 
