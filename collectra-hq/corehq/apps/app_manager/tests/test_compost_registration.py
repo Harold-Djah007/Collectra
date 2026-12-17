@@ -44,11 +44,15 @@ class TestCompostRegistration(TestCase):
             return arg
         def condition(context, test, a, b):
             return value(a if test else b)
+        def selected(context, answers, choice):
+            return choice in str(value(answers)).split()
         def instance(context, name):
             if name == 'commcaresession':
                 return [session]
             return [etree.XML('<fixture/>')]
-        return data.xpath(expression, extensions={(None, 'if'): condition, (None, 'instance'): instance})
+        return data.xpath(expression, extensions={
+            (None, 'if'): condition, (None, 'instance'): instance, (None, 'selected'): selected,
+        })
 
     def test_plant_assignment_requires_unambiguous_assigned_snapshot(self):
         for status, path, expected in [
@@ -106,6 +110,8 @@ class TestCompostRegistration(TestCase):
                 '<kumasi_market_source>kumasi_suame</kumasi_market_source>'
                 '<width_of_windrow>2</width_of_windrow><height_of_windrow>3</height_of_windrow>'
                 f'<length_of_windrow>4</length_of_windrow><density>0.5</density></src_{i}></data>')
+            for previous in range(1, i):
+                etree.SubElement(etree.SubElement(data, f'src_{previous}'), 'add_more').text = 'yes'
             quantity = self.bind(self.after, f'{base}/src_{i}_quantity').get('calculate')
             name = self.bind(self.after, f'{base}/name').get('calculate')
             code = self.bind(self.after, f'{base}/src_{i}_name').get('calculate')
@@ -121,6 +127,29 @@ class TestCompostRegistration(TestCase):
             self.assertEqual('New market', self.evaluate(name, data))
             data.find('collectra_compost_plant').text = 'ashaiman'
             self.assertEqual(12000, self.evaluate(quantity, data))
+
+    def test_kumasi_inactive_rows_clear_legacy_output_and_stay_hidden(self):
+        data = etree.XML('<data><collectra_compost_plant>kumasi</collectra_compost_plant></data>')
+        for i in range(1, 9):
+            group = etree.SubElement(data, f'src_{i}')
+            etree.SubElement(group, 'add_more').text = 'yes'
+            etree.SubElement(group, 'kumasi_category').text = 'CTG'
+            etree.SubElement(group, 'quantity_kg').text = '15.5'
+        # Worker previously entered all eight sources, then turns source 2's
+        # add-more answer off. Later saved yes answers must not reactivate rows.
+        data.find('src_2/add_more').text = 'no'
+        for i in range(1, 9):
+            base = f'/data/src_{i}'
+            with self.subTest(source=i):
+                active = i <= 2
+                relevance = self.bind(self.after, base).get('relevant')
+                self.assertEqual(active, self.evaluate(relevance, data))
+                for field, expected in (
+                    (f'src_{i}_cat', 'CTG'), (f'src_{i}_name', 'CTG'),
+                    ('name', 'CTG'), (f'src_{i}_quantity', '15.5'),
+                ):
+                    expression = self.bind(self.after, f'{base}/{field}').get('calculate')
+                    self.assertEqual(expected if active else '', self.evaluate(expression, data))
 
     def test_already_upgraded_and_wrong_namespace_rejected(self):
         with self.assertRaisesRegex(ValueError, 'already present'):
