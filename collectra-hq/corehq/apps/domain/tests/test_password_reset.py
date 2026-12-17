@@ -110,7 +110,6 @@ class PasswordResetTest(TestCase):
                 self.assertEqual(context['domain'], 'collectra.test')
                 self.assertEqual(context['protocol'], 'https')
 
-
     @override_settings(IS_SAAS_ENVIRONMENT=False, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
     def test_rendered_self_hosted_reset_email_link(self):
         user = Mock(pk=1, username='worker@example.test')
@@ -137,7 +136,8 @@ class PasswordResetTest(TestCase):
             self.assertNotIn('http://example.com/', body)
             self.assertNotIn('https://example.com/', body)
 
-    @override_settings(IS_SAAS_ENVIRONMENT=True, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https')
+    @override_settings(IS_SAAS_ENVIRONMENT=True, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https',
+                       COLLECTRA_USE_CONFIGURED_PASSWORD_RESET_ORIGIN=False)
     def test_saas_reset_email_preserves_request_site(self):
         user = Mock(pk=1)
         user.has_usable_password.return_value = True
@@ -156,3 +156,26 @@ class PasswordResetTest(TestCase):
             for call in render.call_args_list:
                 self.assertEqual(call.args[1]['domain'], 'saas.test')
                 self.assertEqual(call.args[1]['protocol'], 'http')
+
+
+    @override_settings(IS_SAAS_ENVIRONMENT=True, BASE_ADDRESS='collectra.test', DEFAULT_PROTOCOL='https',
+                       COLLECTRA_USE_CONFIGURED_PASSWORD_RESET_ORIGIN=True)
+    def test_collectra_production_environment_uses_configured_origin(self):
+        user = Mock(pk=1)
+        user.has_usable_password.return_value = True
+        prefix = 'corehq.apps.domain.forms.'
+        with patch(prefix + 'get_request') as request, \
+                patch(prefix + 'get_current_site') as site, \
+                patch(prefix + 'CouchUser.from_django_user') as couch_user, \
+                patch(prefix + 'default_token_generator.make_token', return_value='abc-testtoken'), \
+                patch(prefix + 'project_logo_emails_context', return_value={}), \
+                patch(prefix + 'render_to_string', return_value='message') as render, \
+                patch(prefix + 'send_html_email_async.delay'):
+            request.return_value.is_secure.return_value = False
+            site.return_value.domain = 'example.com'
+            couch_user.return_value.get_email.return_value = 'worker@example.test'
+            send_password_reset_email([user])
+            self.assertEqual(render.call_count, 3)
+            for call in render.call_args_list:
+                self.assertEqual(call.args[1]['domain'], 'collectra.test')
+                self.assertEqual(call.args[1]['protocol'], 'https')
