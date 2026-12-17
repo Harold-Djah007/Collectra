@@ -45,6 +45,7 @@ class TrainingWalkthroughTest : BaseTest() {
     private fun fillForm(form: String, answers: List<String>) {
         val module = "Processing - Plant"
         InstrumentationUtility.gotoHome()
+        android.util.Log.i("TrainingWalkthrough", "Opening: $form")
         onView(withId(R.id.collectra_nav_forms)).perform(click())
         check(device.wait(Until.hasObject(By.text(module)), 10000)) { "Module did not open" }
         pauseForViewer()

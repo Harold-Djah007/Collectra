@@ -62,28 +62,45 @@ jobs:
 
       - name: Record synthetic practice on Android
         shell: bash
+        timeout-minutes: 12
         run: |
           directory=commcare-android/app/build/outputs/apk
-          adb install "$directory/commcare/debug/app-commcare-debug.apk"
-          adb install "$directory/androidTest/commcare/debug/app-commcare-debug-androidTest.apk"
+          timeout 90s adb install "$directory/commcare/debug/app-commcare-debug.apk"
+          timeout 90s adb install "$directory/androidTest/commcare/debug/app-commcare-debug-androidTest.apk"
           runner=$(adb shell pm list instrumentation org.commcare.dalvik.debug | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\).*/\1/p')
           test -n "$runner"
           adb shell settings put system show_touches 1
-          adb shell screenrecord --size 720x1280 --time-limit 180 /sdcard/collectra-walkthrough.mp4 &
+          stop_recording="$RUNNER_TEMP/collectra-stop-recording"
+          record() {
+            local segment=1
+            while [[ ! -e "$stop_recording" ]]; do
+              local filename="collectra-walkthrough-$segment.mp4"
+              printf '%s %s\n' "$(date -u +%FT%TZ)" "$filename" >> "$RUNNER_TEMP/collectra-recording-timing.txt"
+              timeout 150s adb shell screenrecord --size 720x1280 --time-limit 120 "/sdcard/$filename" || break
+              segment=$((segment + 1))
+            done
+          }
+          record &
           recorder=$!
-          adb shell am instrument -w -r -e class org.commcare.androidTests.TrainingWalkthroughTest "$runner" |
-            tee "$RUNNER_TEMP/collectra-walkthrough.log"
-          adb shell pkill -INT screenrecord || true
-          wait "$recorder" || true
-          adb pull /sdcard/collectra-walkthrough.mp4 "$RUNNER_TEMP/collectra-walkthrough.mp4"
-          adb logcat -d > "$RUNNER_TEMP/collectra-walkthrough-logcat.txt"
+          instrument_status=0
+          timeout 420s adb shell am instrument -w -r -e class org.commcare.androidTests.TrainingWalkthroughTest "$runner" |
+            tee "$RUNNER_TEMP/collectra-walkthrough.log" || instrument_status=$?
+          touch "$stop_recording"
+          timeout 10s adb shell pkill -INT screenrecord || true
+          wait "$recorder" 2>/dev/null || true
+          timeout 15s adb logcat -d > "$RUNNER_TEMP/collectra-walkthrough-logcat.txt" || true
+          while read -r _ filename; do
+            timeout 30s adb pull "/sdcard/$filename" "$RUNNER_TEMP/$filename"
+          done < "$RUNNER_TEMP/collectra-recording-timing.txt"
+          test "$instrument_status" -eq 0
           grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-walkthrough.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: collectra-training-walkthrough
           path: |
-            ${{ runner.temp }}/collectra-walkthrough.mp4
+            ${{ runner.temp }}/collectra-walkthrough-*.mp4
             ${{ runner.temp }}/collectra-walkthrough.log
             ${{ runner.temp }}/collectra-walkthrough-logcat.txt
+            ${{ runner.temp }}/collectra-recording-timing.txt
           retention-days: 7
