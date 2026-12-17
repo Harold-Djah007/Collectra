@@ -67,16 +67,19 @@ class PlantWorkflowStorageTest(TestCase):
                   date_modified="2026-12-01T09:00:00Z">
               <create><case_type>compost</case_type><case_name>{case_name}</case_name>
                 <owner_id>{self.user_id}</owner_id></create>
-              <update><quantity_kg>123</quantity_kg></update>
+              <update><quantity_kg>123</quantity_kg><phase>bagging</phase></update>
             </case>''')
-        close = self.submit(QA_FORM_XMLNS, f'''
+        close = self.submit(reopen_requests.BAGGING_XMLNS, f'''
             <case xmlns="{CASE_XMLNS}" case_id="{case_id}" user_id="{self.user_id}"
                   date_modified="2026-12-01T09:03:00Z">
-              <update><bag_count>17</bag_count></update><close/></case>
+              <update><phase>finished</phase><kg_bagged_total>123</kg_bagged_total>
+                <bags_filled_total>17</bags_filled_total></update><close/></case>
             <bagging><last_material_processed>yes</last_material_processed>
-              <bag_count>17</bag_count></bagging>''')
+              <phase>finished</phase><new_kg_bagged>123</new_kg_bagged>
+              <new_bags_filled>17</new_bags_filled></bagging>''')
         case = CommCareCase.objects.get_case(case_id, self.domain)
         self.assertTrue(case.closed)
+        self.assertEqual(case.get_case_property('phase'), 'finished')
         request_form = self.submit(reopen_requests.COMPOST_REQUEST_XMLNS, f'''
             <existing_batch_name>{case_name}</existing_batch_name>
             <batch_start_date>2026-12-01</batch_start_date><reason>Synthetic QA</reason>''')
@@ -103,10 +106,14 @@ class PlantWorkflowStorageTest(TestCase):
         self.assertEqual(str(reopened.dynamic_case_properties()['quantity_kg']), '123')
         self.assertEqual(XFormInstance.objects.get_form(original.form_id, self.domain).state,
                          XFormInstance.NORMAL)
-        self.assertEqual(str(reopened.dynamic_case_properties()['bag_count']), '17')
+        self.assertEqual(reopened.get_case_property('phase'), 'bagging')
+        self.assertEqual(str(reopened.get_case_property('kg_bagged_total')), '123')
+        self.assertEqual(str(reopened.get_case_property('bags_filled_total')), '17')
         active_bagging = XFormInstance.objects.get_form(close.form_id, self.domain)
         self.assertEqual(active_bagging.state, XFormInstance.NORMAL)
-        self.assertEqual(str(active_bagging.form_data['bagging']['bag_count']), '17')
+        self.assertEqual(str(active_bagging.form_data['bagging']['new_bags_filled']), '17')
+        self.assertEqual(str(active_bagging.form_data['bagging']['new_kg_bagged']), '123')
+        self.assertEqual(active_bagging.form_data['bagging']['phase'], 'finished')
         self.assertEqual(active_bagging.form_data['bagging']['last_material_processed'], 'yes')
         self.assertTrue(active_bagging.deprecated_form_id)
         previous = XFormInstance.objects.get_form(active_bagging.deprecated_form_id, self.domain)
