@@ -150,9 +150,17 @@ def upgrade_source(source):
         group = one(body, './/x:group[@ref=$path]', path=base)
         group_bind = existing_bind(base)
         old_group_relevance = group_bind.get('relevant')
-        plant_relevance = f'({KUMASI}) or ({ASH})'
-        expression(group_bind, 'relevant', f'({plant_relevance}) and ({old_group_relevance})'
-                   if old_group_relevance else plant_relevance)
+        # For Kumasi, every earlier add-more decision must still be active.
+        # A hidden intermediate group's stale answer must not revive later rows.
+        active = ' and '.join(
+            f"selected(/data/src_{j}/add_more, 'yes')" for j in range(1, i)
+        ) or 'true()'
+        kumasi_active = f'({KUMASI}) and ({active})'
+        ash_active = f'({ASH}) and ({old_group_relevance})' if old_group_relevance else ASH
+        expression(group_bind, 'relevant', f'({kumasi_active}) or ({ash_active})')
+
+        def branch(kumasi_value, ashaiman_value):
+            return f"if({KUMASI}, if({active}, {kumasi_value}, ''), {ashaiman_value})"
         cat, source_id = f'{base}/{group_name}_cat', f'{base}/{group_name}_name'
         ash_cat, ash_source = f'{base}/ashaiman_category', f'{base}/ashaiman_source'
         km_cat, km_market = f'{base}/kumasi_category', f'{base}/kumasi_market_source'
@@ -188,10 +196,10 @@ def upgrade_source(source):
              constraint=' or '.join(f". = '{value}'" for value, _ in MARKET_SOURCES))
         bind(kg, type='xsd:double', relevant=KUMASI, required='true()', constraint='. > 0')
         # Original reporting keys stay present for both plants.
-        expression(existing_bind(cat), 'calculate', f'if({KUMASI}, {km_cat}, {ash_cat})')
+        expression(existing_bind(cat), 'calculate', branch(km_cat, ash_cat))
         expression(existing_bind(source_id), 'calculate',
-                   f"if({KUMASI}, if({km_cat} = 'CTG', 'CTG', "
-                   f"if({km_cat} = 'MW', {km_market}, '')), {ash_source})")
+                   branch(f"if({km_cat} = 'CTG', 'CTG', "
+                          f"if({km_cat} = 'MW', {km_market}, ''))", ash_source))
         # Existing free-text Other field works in both branches.
         other_bind = existing_bind(other)
         old = other_bind.get('relevant')
@@ -220,13 +228,13 @@ def upgrade_source(source):
             value = other if code == 'kumasi_other' else f"'{wording}'"
             market_name = f"if({km_market} = '{code}', {value}, {market_name})"
         expression(names, 'calculate',
-                   f"if({KUMASI}, if({km_cat} = 'CTG', 'CTG', "
-                   f"if({km_cat} = 'MW', {market_name}, '')), {old_name})")
+                   branch(f"if({km_cat} = 'CTG', 'CTG', "
+                          f"if({km_cat} = 'MW', {market_name}, ''))", old_name))
         quantity = existing_bind(qty)
         old_qty = quantity.get('calculate')
         if not old_qty:
             raise ValueError('Missing original quantity calculation')
-        expression(quantity, 'calculate', f"if({KUMASI}, {kg}, if({ASH}, {old_qty}, ''))")
+        expression(quantity, 'calculate', branch(kg, f"if({ASH}, {old_qty}, '')"))
         # Insert the new controls where the old source and width questions live.
         group.insert(group.index(one(group, './x:select1[@ref=$path]', path=ash_cat)),
                      question('select1', km_cat, 'Source category',
