@@ -9,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 forms = [
     ("Morning Checks Daily", [
         ("airblower", "Airblower valve check", "string"),
+        ("airblower_note", "What issue did you find with airblower valve?", "string"),
         ("pressure", "Pressure device water level", "string"),
         ("chp1_kwh", "CHP1 total kWh reading", "int"),
         ("chp1_hours", "CHP1 total run hours", "int"),
@@ -35,6 +36,19 @@ forms = [
         ("reason", "Reason for supervisor review", "string"),
     ]),
 ]
+
+choices = {
+    "airblower": (
+        "Airblower valve checked and working",
+        "Airblower valve needs attention",
+        "Airblower valve not checked",
+    ),
+    "pressure": (
+        "Both water tubes at the right level",
+        "Water tube level needs attention",
+        "Water tube level not checked",
+    ),
+}
 
 resources = Path(__file__).resolve().parents[1] / "app/instrumentation-tests/resources"
 with ZipFile(resources / "demo_user_test_1.ccz") as source:
@@ -72,17 +86,30 @@ for index, (name, fields) in enumerate(forms):
     ET.SubElement(menu, "command", id=f"m0-f{index}")
 
     data = "".join(f"<{key}/>" for key, _, _ in fields)
-    binds = "".join(f'<bind nodeset="/data/{key}" type="xsd:{kind}" required="true()"/>'
-                    for key, _, kind in fields)
-    body = "".join(f'<input ref="/data/{key}"><label>{escape(label)}</label></input>'
-                   for key, label, _ in fields)
+    binds = []
+    translations = []
+    controls = []
+    for key, label, kind in fields:
+        relevance = ' relevant="/data/airblower = &apos;needs_attention&apos;"' if key == "airblower_note" else ""
+        binds.append(f'<bind nodeset="/data/{key}" type="xsd:{kind}" required="true()"{relevance}/>')
+        translations.append(f'<text id="{key}"><value>{escape(label)}</value></text>')
+        label_ref = f'<label ref="jr:itext(\'{key}\')"/>'
+        if key in choices:
+            options = "".join(
+                f'<item><label>{escape(option)}</label><value>{value}</value></item>'
+                for option, value in zip(choices[key], ("completed", "needs_attention", "not_completed"))
+            )
+            controls.append(f'<select1 ref="/data/{key}">{label_ref}{options}</select1>')
+        else:
+            controls.append(f'<input ref="/data/{key}">{label_ref}</input>')
+    itext = '<itext><translation lang="en" default="">' + "".join(translations) + '</translation></itext>'
     form = template.replace("<h:title>Register</h:title>", f"<h:title>{escape(name)}</h:title>")
     form = re.sub(r'xmlns="http://openrosa.org/formdesigner/[^"]+"', f'xmlns="{namespace}"', form)
     form = form.replace('name="Register"', f'name="{escape(name)}"')
     form = re.sub(r"<name/>.*?(?=<orx:meta)", data, form, flags=re.S)
     form = re.sub(r'<bind nodeset="/data/name".*?(?=<setvalue event="xforms-ready" ref="/data/meta/deviceID")',
-                  binds, form, flags=re.S)
-    form = re.sub(r"<h:body>.*?</h:body>", f"<h:body>{body}</h:body>", form, flags=re.S)
+                  itext + "".join(binds), form, flags=re.S)
+    form = re.sub(r"<h:body>.*?</h:body>", f"<h:body>{''.join(controls)}</h:body>", form, flags=re.S)
     ET.fromstring(form)
     files[loc] = form
 
