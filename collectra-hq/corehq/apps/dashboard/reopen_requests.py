@@ -1,5 +1,6 @@
 """Read-only supervisor review of Safisana worker reopening requests."""
 
+import hashlib
 from datetime import datetime, timedelta
 
 from django.db.models import Q
@@ -14,7 +15,10 @@ from corehq.apps.app_manager.management.commands.stage_safisana_reopen_requests 
 from corehq.apps.app_manager.management.commands.inspect_safisana_reopen_case import (
     CASE_XMLNS, without_single_case_close,
 )
+from corehq.apps.receiverwrapper.auth import AuthContext
+from corehq.apps.receiverwrapper.util import submit_form_locally
 from corehq.form_processor.models import CommCareCase, XFormInstance
+from corehq.form_processor.utils import convert_xform_to_json, extract_meta_instance_id
 from corehq.sql_db.util import get_db_aliases_for_partitioned_query
 
 
@@ -156,10 +160,49 @@ def closing_form_for_reopen(case):
 
 
 def archive_closing_form_and_refresh(case, closing_form, supervisor_id):
+    if getattr(case, 'type', None) == 'compost':
+        raise ValueError('Compost closing submissions must retain their bagging measurements')
     closing_form.archive(user_id=supervisor_id)
     # A worker's next sync must receive the reopened case, even if their
     # previous restore was cached while the case was closed.
     invalidate_restore_cache(case.domain)
+
+
+
+def edit_compost_closing_form_and_refresh(case, closing_form, supervisor_id, expected_sha256):
+    """Reprocess a compost closure with only its explicit case-close removed.
+
+    Native form editing keeps the same active form ID, copies attachments and
+    previous edit operations, and retains the unmodified original as history.
+    Never archive the bagging submission or drop its case-property updates.
+    """
+    if case.type != 'compost':
+        raise ValueError('Only compost cases use the measurement-preserving correction')
+    original = closing_form.get_xml()
+    if not expected_sha256 or hashlib.sha256(original).hexdigest() != expected_sha256:
+        raise ValueError('The closing submission changed; review it again before approving')
+    # Recheck the existing single-case and no-create safeguards.
+    reviewed = closing_form_for_reopen(case)
+    if reviewed.form_id != closing_form.form_id:
+        raise ValueError('The closing submission changed; review it again before approving')
+    revised = without_single_case_close(original, case.case_id)
+    # A migrated submission whose embedded ID does not match its active ID
+    # cannot safely be edited using the normal replacement workflow.
+    if extract_meta_instance_id(convert_xform_to_json(revised)) != closing_form.form_id:
+        raise ValueError('The original submission ID needs manual review before correction')
+
+    result = submit_form_locally(
+        revised, case.domain, app_id=closing_form.app_id, build_id=closing_form.build_id,
+        auth_context=AuthContext(domain=case.domain, authenticated=True, user_id=supervisor_id),
+        max_wait=None, expected_previous_form_sha256=expected_sha256,
+    )
+    updated = XFormInstance.objects.get_form(closing_form.form_id, case.domain)
+    reopened = CommCareCase.objects.get_case(case.case_id, case.domain)
+    if (result.xform.form_id != closing_form.form_id or updated.state != XFormInstance.NORMAL
+            or updated.get_xml() != revised or reopened.closed):
+        raise ValueError('Correction could not be verified. Review the original case and request before retrying')
+    invalidate_restore_cache(case.domain)
+
 
 
 def closed_case_suggestions(domain, worker_request, search_name=None):
