@@ -1,67 +1,104 @@
 """Build a synthetic offline training pack from the repo's practice fixture."""
+import copy
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
-resources = Path(__file__).resolve().parents[1] / "app/instrumentation-tests/resources"
-fixture = resources / "demo_user_test_1.ccz"
-destination = resources / "collectra_training.ccz"
-names = ("Air Quality", "Request to Reopen a Compost Batch Case")
-sites = ("Car Parking Lot", "CHP Area", "Transformer Area", "Composting Area")
-pollutants = ("SO2", "NO2", "PM10", "PM2.5")
+forms = [
+    ("Morning Checks Daily", [
+        ("airblower", "Airblower valve check", "string"),
+        ("pressure", "Pressure device water level", "string"),
+        ("chp1_kwh", "CHP1 total kWh reading", "int"),
+        ("chp1_hours", "CHP1 total run hours", "int"),
+    ]),
+    ("Air Quality", [
+        ("location", "Measurement point", "string"),
+        ("pm2_5", "PM2.5 practice reading", "double"),
+        ("pm10", "PM10 practice reading", "double"),
+        ("notes", "Observation", "string"),
+    ]),
+    ("Incident Reporting", [
+        ("incident_kind", "Kind of incident", "string"),
+        ("location", "Where did it happen?", "string"),
+        ("description", "Describe what happened", "string"),
+        ("immediate_action", "Immediate action taken", "string"),
+    ]),
+    ("Request to reopen a drying-bed case", [
+        ("bed_number", "Which drying bed was closed by mistake?", "string"),
+        ("existing_batch_name", "Existing batch number", "string"),
+        ("reason", "Why should this case be reopened?", "string"),
+    ]),
+    ("Compost batch reopen example", [
+        ("existing_batch_name", "Existing batch name", "string"),
+        ("reason", "Reason for supervisor review", "string"),
+    ]),
+]
 
-with ZipFile(fixture) as source:
+resources = Path(__file__).resolve().parents[1] / "app/instrumentation-tests/resources"
+with ZipFile(resources / "demo_user_test_1.ccz") as source:
     files = {name: source.read(name).decode() for name in source.namelist() if not name.endswith("/")}
 
 template = files["modules-0/forms-0.xml"]
 suite = ET.fromstring(files["suite.xml"])
-for index, (entry, name) in enumerate(zip(suite.findall("entry"), names)):
-    namespace = entry.findtext("form")
-    assert namespace
-    suite.findall("xform")[index].find("resource").set("descriptor", name)
-    for child in list(entry):
-        if child.tag in {"instance", "session"}:
-            entry.remove(child)
+resource_template = copy.deepcopy(suite.find("xform"))
+entry_template = copy.deepcopy(suite.find("entry"))
+for tag in ("xform", "entry", "detail"):
+    for node in suite.findall(tag):
+        suite.remove(node)
 
-    fields = (
-        [(f"site_{site}_{pollutant.replace('.', '_')}", f"{location} - {pollutant}", "double")
-         for site, location in enumerate(sites, 1) for pollutant in pollutants]
-        if index == 0 else [
-            ("existing_batch_name", "Existing batch name", "string"),
-            ("reason", "Reason for reopening", "string"),
-        ]
-    )
+menu = suite.find("menu")
+for command in menu.findall("command"):
+    menu.remove(command)
+
+for index, (name, fields) in enumerate(forms):
+    namespace = f"http://openrosa.org/formdesigner/394D329D-9983-4B55-9A59-312A1B4180{index:02d}"
+    loc = f"modules-0/forms-{index}.xml"
+    xform = copy.deepcopy(resource_template)
+    resource = xform.find("resource")
+    resource.set("id", f"training-form-{index}")
+    resource.set("descriptor", name)
+    for location in resource.findall("location"):
+        location.text = f"./{loc}"
+    suite.insert(index, xform)
+
+    entry = copy.deepcopy(entry_template)
+    entry.remove(entry.find("session"))
+    entry.find("form").text = namespace
+    entry.find("command").set("id", f"m0-f{index}")
+    entry.find("command/text/locale").set("id", f"forms.m0f{index}")
+    suite.insert(list(suite).index(menu), entry)
+    ET.SubElement(menu, "command", id=f"m0-f{index}")
+
     data = "".join(f"<{key}/>" for key, _, _ in fields)
-    binds = "".join(
-        f'<bind nodeset="/data/{key}" type="xsd:{kind}" required="true()"'
-        + (' constraint=". &gt;= 0"' if kind == "double" else "") + "/>"
-        for key, _, kind in fields
-    )
-    body = "".join(f'<input ref="/data/{key}"><label>{label}</label></input>'
+    binds = "".join(f'<bind nodeset="/data/{key}" type="xsd:{kind}" required="true()"/>'
+                    for key, _, kind in fields)
+    body = "".join(f'<input ref="/data/{key}"><label>{escape(label)}</label></input>'
                    for key, label, _ in fields)
-    form = template.replace("<h:title>Register</h:title>", f"<h:title>{name}</h:title>")
+    form = template.replace("<h:title>Register</h:title>", f"<h:title>{escape(name)}</h:title>")
     form = re.sub(r'xmlns="http://openrosa.org/formdesigner/[^"]+"', f'xmlns="{namespace}"', form)
-    form = form.replace('version="11" name="Register"', f'version="{11 + index}" name="{name}"')
+    form = form.replace('name="Register"', f'name="{escape(name)}"')
     form = re.sub(r"<name/>.*?(?=<orx:meta)", data, form, flags=re.S)
     form = re.sub(r'<bind nodeset="/data/name".*?(?=<setvalue event="xforms-ready" ref="/data/meta/deviceID")',
                   binds, form, flags=re.S)
     form = re.sub(r"<h:body>.*?</h:body>", f"<h:body>{body}</h:body>", form, flags=re.S)
     ET.fromstring(form)
-    files[f"modules-0/forms-{index}.xml"] = form
+    files[loc] = form
 
 files["suite.xml"] = ET.tostring(suite, encoding="unicode")
 for filename in ("default/app_strings.txt", "en/app_strings.txt"):
     strings = files[filename].replace("Demo User Restore Test", "Collectra Training")
-    for key, value in {"modules.m0": "Processing - Plant", "forms.m0f0": names[0],
-                       "forms.m0f1": names[1]}.items():
-        strings = re.sub(rf"(?m)^{re.escape(key)}=.*$", f"{key}={value}", strings)
-    files[filename] = strings
+    strings = re.sub(r"(?m)^modules\.m0=.*$", "modules.m0=Processing - Plant", strings)
+    strings = re.sub(r"(?m)^forms\.m0f\d+=.*\n?", "", strings)
+    files[filename] = strings.rstrip() + "\n" + "".join(
+        f"forms.m0f{index}={name}\n" for index, (name, _) in enumerate(forms)
+    )
 
-files["profile.ccpr"] = re.sub(
-    r'https://www\.commcarehq\.org[^"]*', "https://collectra-training.invalid/",
-    files["profile.ccpr"].replace("Demo User Restore Test", "Collectra Training"),
-)
-with ZipFile(destination, "w", ZIP_DEFLATED) as archive:
+files["profile.ccpr"] = files["profile.ccpr"].replace(
+    "Demo User Restore Test", "Collectra Training",
+).replace("www.commcarehq.org", "collectra-training.invalid")
+
+with ZipFile(resources / "collectra_training.ccz", "w", ZIP_DEFLATED) as archive:
     for name, contents in files.items():
         archive.writestr(name, contents)

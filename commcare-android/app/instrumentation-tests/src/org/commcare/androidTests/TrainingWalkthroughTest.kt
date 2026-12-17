@@ -1,13 +1,18 @@
 package org.commcare.androidTests
 
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.*
-import androidx.test.espresso.matcher.ViewMatchers.*
+import androidx.test.espresso.action.ViewActions.click
+import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.action.ViewActions.typeText
+import androidx.test.espresso.matcher.ViewMatchers.withClassName
+import androidx.test.espresso.matcher.ViewMatchers.withId
+import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import org.commcare.CommCareApplication
 import org.commcare.dalvik.R
 import org.commcare.utils.InstrumentationUtility
 import org.commcare.utils.isDisplayed
@@ -17,56 +22,49 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class TrainingWalkthroughTest : BaseTest() {
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+
     @Test
     fun recordOfflinePractice() {
         InstrumentationUtility.setNetworkEnabled(false)
         installApp("Collectra Training", "collectra_training.ccz", true)
+        check(CommCareApplication.instance().currentApp != null) { "Training pack did not install" }
         pauseForViewer()
         InstrumentationUtility.selectOptionItem(withText("Enter Practice Mode"))
         withText("Starting Practice Mode").isDisplayed()
         pauseForViewer()
         onView(withId(R.id.positive_button)).perform(click())
 
-        openForm("Air Quality")
-        val readings = listOf("0.5", "1.2", "15.4", "6.8")
-        val locations = listOf("Car Parking Lot", "CHP Area", "Transformer Area", "Composting Area")
-        val pollutants = listOf("SO2", "NO2", "PM10", "PM2.5")
-        val labels = locations.flatMap { site -> pollutants.map { "$site - $it" } }
-        labels.forEachIndexed { index, label ->
-            withText(label).isDisplayed()
-            enterText(readings[index % readings.size], index == labels.lastIndex)
-        }
-
-        openForm("Request to Reopen a Compost Batch Case")
-        withText("Existing batch name").isDisplayed()
-        enterText("TRAINING-BATCH-001", false)
-        withText("Reason for reopening").isDisplayed()
-        enterText("Correct a training bag count", true)
-        pauseForViewer()
+        fillForm("Morning Checks Daily", listOf("Checked", "Level correct", "12500", "4300"))
+        fillForm("Air Quality", listOf("Demo composting area", "6.8", "15.4", "Practice reading"))
+        fillForm("Incident Reporting", listOf("Near miss", "Demo walkway", "Loose hose crossed walkway", "Moved hose"))
+        fillForm("Request to reopen a drying-bed case", listOf("Drying bed 2", "DEMO-DB-01", "Final reading pending"))
+        fillForm("Compost batch reopen example", listOf("DEMO-CB-01", "Monitoring entry needs supervisor review"))
     }
 
-    private fun openForm(form: String) {
-        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private fun fillForm(form: String, answers: List<String>) {
         val module = "Processing - Plant"
-        if (!device.hasObject(By.text(module))) {
-            onView(withId(R.id.collectra_nav_forms)).perform(click())
-        }
-        check(device.wait(Until.hasObject(By.text(module)), 10000))
+        InstrumentationUtility.gotoHome()
+        onView(withId(R.id.collectra_nav_forms)).perform(click())
+        check(device.wait(Until.hasObject(By.text(module)), 10000)) { "Module did not open" }
         pauseForViewer()
         onView(withText(module)).perform(click())
-        check(device.wait(Until.hasObject(By.text(form)), 10000))
+        check(device.wait(Until.hasObject(By.text(form)), 10000)) { "Form not visible: $form" }
         pauseForViewer()
         onView(withText(form)).perform(click())
-    }
-
-    private fun enterText(value: String, last: Boolean) {
-        onView(withClassName(endsWith("EditText"))).perform(typeText(value), closeSoftKeyboard())
+        answers.forEachIndexed { index, value ->
+            onView(withClassName(endsWith("EditText"))).perform(typeText(value), closeSoftKeyboard())
+            pauseForViewer()
+            onView(withId(if (index == answers.lastIndex) R.id.nav_btn_finish else R.id.nav_btn_next)).perform(click())
+        }
         pauseForViewer()
-        onView(withId(if (last) R.id.nav_btn_finish else R.id.nav_btn_next)).perform(click())
+        check(device.wait(Until.gone(By.res("org.commcare.dalvik.debug", "nav_btn_finish")), 10000)) {
+            "Form did not finish: $form"
+        }
+        android.util.Log.i("TrainingWalkthrough", "Finished: $form")
     }
 
     private fun pauseForViewer() {
-        // Give the viewer time to read the screen before the next automated tap.
-        Thread.sleep(1600)
+        Thread.sleep(1400)
     }
 }

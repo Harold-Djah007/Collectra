@@ -76,6 +76,7 @@ jobs:
           adb shell pkill -INT screenrecord || true
           wait "$recorder" || true
           adb pull /sdcard/collectra-walkthrough.mp4 "$RUNNER_TEMP/collectra-walkthrough.mp4"
+          adb logcat -d > "$RUNNER_TEMP/collectra-walkthrough-logcat.txt"
           grep -F 'OK (1 test)' "$RUNNER_TEMP/collectra-walkthrough.log"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -84,4 +85,5 @@ jobs:
           path: |
             ${{ runner.temp }}/collectra-walkthrough.mp4
             ${{ runner.temp }}/collectra-walkthrough.log
+            ${{ runner.temp }}/collectra-walkthrough-logcat.txt
           retention-days: 7
