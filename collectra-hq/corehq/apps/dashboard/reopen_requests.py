@@ -29,6 +29,7 @@ MAX_CANDIDATES = 10
 SAFISANA_DOMAIN = 'safisana'
 BED_VALUES = {f'dry_bed_{number}' for number in range(1, 7)} | {'other'}
 COMPOST_REQUEST_XMLNS = 'http://openrosa.org/formdesigner/AAFAE8F7-5D4B-45FC-BAF7-9AA399D426BB'
+BAGGING_XMLNS = 'http://openrosa.org/formdesigner/DD1D8F4F-2AE3-49F9-862D-C33304572237'
 REQUEST_CASE_TYPES = {
     REQUEST_XMLNS: 'dryingbed',
     COMPOST_REQUEST_XMLNS: 'compost',
@@ -142,6 +143,30 @@ def validate_request_case(worker_request, case):
     return request
 
 
+def build_compost_reopening_revision(original, case_id):
+    """Correct the case state only; retain the recorded Bagging answers."""
+    root = etree.fromstring(without_single_case_close(original, case_id))
+    if etree.QName(root).namespace != BAGGING_XMLNS:
+        raise ValueError('This compost closure is not a recognized Bagging submission; review it manually')
+    ns = {'b': BAGGING_XMLNS, 'c': CASE_XMLNS}
+    if root.xpath('.//c:case/c:create', namespaces=ns):
+        raise ValueError('The closing form also created a case; review it manually')
+    if root.xpath('./b:bagging/b:last_material_processed/text()', namespaces=ns) != ['yes']:
+        raise ValueError('The Bagging closing answer needs manual review')
+    if root.xpath('./b:bagging/b:phase/text()', namespaces=ns) != ['finished']:
+        raise ValueError('The original Bagging phase needs manual review')
+    phase = root.xpath('.//c:case/c:update/c:phase', namespaces=ns)
+    if len(phase) != 1 or phase[0].text != 'finished':
+        raise ValueError('The closing case phase needs manual review')
+    for property_name in ('kg_bagged_total', 'bags_filled_total'):
+        if len(root.xpath('.//c:case/c:update/c:' + property_name, namespaces=ns)) != 1:
+            raise ValueError('The original Bagging cumulative totals need manual review')
+    # The answer data, including the historical phase='finished', remains
+    # unchanged. Only the case transaction is corrected to reopen at Bagging.
+    phase[0].text = 'bagging'
+    return etree.tostring(root, encoding='UTF-8', xml_declaration=True)
+
+
 def closing_form_for_reopen(case):
     if case.domain != SAFISANA_DOMAIN or case.type not in REQUEST_CASE_TYPES.values() or not case.closed:
         raise ValueError('Select an original, closed Safisana drying-bed or compost case')
@@ -156,6 +181,8 @@ def closing_form_for_reopen(case):
     checked = etree.fromstring(without_single_case_close(form.get_xml(), case.case_id))
     if checked.xpath('//*[local-name()="create" and namespace-uri()=$ns]', ns=CASE_XMLNS):
         raise ValueError('The closing form also created a case; review it manually in Case List')
+    if case.type == 'compost':
+        build_compost_reopening_revision(form.get_xml(), case.case_id)
     return form
 
 
@@ -170,11 +197,11 @@ def archive_closing_form_and_refresh(case, closing_form, supervisor_id):
 
 
 def edit_compost_closing_form_and_refresh(case, closing_form, supervisor_id, expected_sha256):
-    """Reprocess a compost closure with only its explicit case-close removed.
+    """Reprocess a Bagging closure with a corrected case phase and no case-close.
 
     Native form editing keeps the same active form ID, copies attachments and
     previous edit operations, and retains the unmodified original as history.
-    Never archive the bagging submission or drop its case-property updates.
+    Preserve the historic answers and kg/bag totals; only correct the case phase and close.
     """
     if case.type != 'compost':
         raise ValueError('Only compost cases use the measurement-preserving correction')
@@ -185,7 +212,7 @@ def edit_compost_closing_form_and_refresh(case, closing_form, supervisor_id, exp
     reviewed = closing_form_for_reopen(case)
     if reviewed.form_id != closing_form.form_id:
         raise ValueError('The closing submission changed; review it again before approving')
-    revised = without_single_case_close(original, case.case_id)
+    revised = build_compost_reopening_revision(original, case.case_id)
     # A migrated submission whose embedded ID does not match its active ID
     # cannot safely be edited using the normal replacement workflow.
     if extract_meta_instance_id(convert_xform_to_json(revised)) != closing_form.form_id:
@@ -199,7 +226,8 @@ def edit_compost_closing_form_and_refresh(case, closing_form, supervisor_id, exp
     updated = XFormInstance.objects.get_form(closing_form.form_id, case.domain)
     reopened = CommCareCase.objects.get_case(case.case_id, case.domain)
     if (result.xform.form_id != closing_form.form_id or updated.state != XFormInstance.NORMAL
-            or updated.get_xml() != revised or reopened.closed):
+            or updated.get_xml() != revised or reopened.closed or reopened.deleted
+            or reopened.get_case_property('phase') != 'bagging'):
         raise ValueError('Correction could not be verified. Review the original case and request before retrying')
     invalidate_restore_cache(case.domain)
 
