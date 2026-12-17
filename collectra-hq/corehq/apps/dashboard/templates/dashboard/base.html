@@ -166,7 +166,7 @@
         </div>
         <details class="collectra-reopen-help">
           <summary>How reopening works</summary>
-          <p>Read the worker's reason, select Review and reopen, then check the original case and its closing form. Archiving the closing form removes its answers from active reports. Handled requests move to History, where you can load older records.</p>
+          <p>Read the worker's reason, select Review and reopen, then check the original case and its closing form. Drying-bed reopening archives its closing form; compost reopening corrects only the case-close action and keeps bagging measurements active. Handled requests move to History, where you can load older records.</p>
         </details>
         <p class="collectra-alerts-message" data-bind="visible: loading &amp;&amp; !loaded()">Loading requests…</p>
         <p class="collectra-alerts-message collectra-alerts-error" data-bind="visible: error">
@@ -229,10 +229,12 @@
                       <input type="hidden" name="request_id" data-bind="value: $parent.form_id" />
                       <input type="hidden" name="case_id" data-bind="value: case_id" />
                       <input type="hidden" name="closing_form_id" data-bind="value: closing_form_id" />
+                      <input type="hidden" name="closing_form_sha256" data-bind="value: closing_form_sha256" />
                       <label><input type="checkbox" name="acknowledge_archive" value="yes" required />
-                        I checked this is the original case and reviewed the closing form. Archiving that whole form removes its readings from active reports.
+                        <span data-bind="visible: reopen_mode === 'archive'">I checked this is the original case and reviewed the closing form. Archiving that whole form removes its readings from active reports.</span>
+                        <span data-bind="visible: reopen_mode === 'preserve'">I checked this is the original compost batch and reviewed its bagging submission. Remove only its case-close action and retain the submitted measurements and original version history.</span>
                       </label>
-                      <button type="submit" class="collectra-reopen-confirm">Archive closing form and reopen this case</button>
+                      <button type="submit" class="collectra-reopen-confirm" data-bind="text: reopen_mode === 'preserve' ? 'Reopen compost batch and retain measurements' : 'Archive closing form and reopen this case'"></button>
                     </form>
                   </div>
                 </div>
