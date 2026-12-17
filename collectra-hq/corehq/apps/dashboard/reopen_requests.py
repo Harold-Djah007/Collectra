@@ -23,6 +23,11 @@ MAX_FORMS_PER_DATABASE = 100
 MAX_REQUESTS = 30
 MAX_CANDIDATES = 10
 BED_VALUES = {f'dry_bed_{number}' for number in range(1, 7)} | {'other'}
+COMPOST_REQUEST_XMLNS = 'http://openrosa.org/formdesigner/AAFAE8F7-5D4B-45FC-BAF7-9AA399D426BB'
+REQUEST_CASE_TYPES = {
+    REQUEST_XMLNS: 'dryingbed',
+    COMPOST_REQUEST_XMLNS: 'compost',
+}
 
 
 def _request_cursor(form):
@@ -46,7 +51,7 @@ def reopen_requests_page(domain, view='pending', cursor=None):
         raise ValueError('Invalid reopening request view')
     if domain != 'safisana':
         return [], None
-    filters = Q(domain=domain, app_id=APP_ID, xmlns=REQUEST_XMLNS,
+    filters = Q(domain=domain, app_id=APP_ID, xmlns__in=tuple(REQUEST_CASE_TYPES),
                 state=XFormInstance.NORMAL if view == 'pending' else XFormInstance.ARCHIVED)
     if cursor:
         received_on, form_id = _parse_request_cursor(cursor)
@@ -78,20 +83,33 @@ def reopen_requests_page(domain, view='pending', cursor=None):
 
 def request_from_form(form):
     data = form.form_data
-    if not isinstance(data, dict):
+    case_type = REQUEST_CASE_TYPES.get(form.xmlns)
+    if case_type is None or not isinstance(data, dict):
         return None
-    bed = data.get('bed_number')
     reason = data.get('reason')
-    if not isinstance(bed, str) or bed not in BED_VALUES or not isinstance(reason, str) or not reason.strip():
+    if not isinstance(reason, str) or not reason.strip():
         return None
     date = data.get('batch_start_date')
     name = data.get('existing_batch_name')
+    bed = data.get('bed_number')
+    if case_type == 'dryingbed':
+        if not isinstance(bed, str) or bed not in BED_VALUES:
+            return None
+        name = name[:80] if isinstance(name, str) else ''
+    else:
+        # The existing compost form requires the original batch name, not a
+        # drying-bed number. Never truncate a name used to identify a case.
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 120:
+            return None
+        name = name.strip()
+        bed = ''
     return {
         'form_id': form.form_id,
         'status': 'handled' if getattr(form, 'state', None) == XFormInstance.ARCHIVED else 'pending',
+        'case_type': case_type,
         'bed': bed,
         'date': date[:10] if isinstance(date, str) else '',
-        'name': name[:80] if isinstance(name, str) else '',
+        'name': name,
         'reason': reason.strip()[:500],
         'received_on': form.received_on.isoformat(),
     }
@@ -99,14 +117,29 @@ def request_from_form(form):
 
 def validate_reopen_request(form):
     if (form.domain != 'safisana' or form.app_id != APP_ID
-            or form.xmlns != REQUEST_XMLNS or form.state != XFormInstance.NORMAL
-            or request_from_form(form) is None):
+            or form.xmlns not in REQUEST_CASE_TYPES or form.state != XFormInstance.NORMAL):
         raise ValueError('This is not an active Safisana reopening request')
+    request = request_from_form(form)
+    if request is None:
+        raise ValueError('This is not an active Safisana reopening request')
+    return request
+
+
+def validate_request_case(worker_request, case):
+    request = validate_reopen_request(worker_request)
+    if case.domain != worker_request.domain or case.type != request['case_type']:
+        raise ValueError('The selected case type does not match this reopening request')
+    if case.deleted:
+        raise ValueError('The selected case is deleted')
+    if request['case_type'] == 'compost' and (
+            not isinstance(case.name, str) or request['name'].casefold() != case.name.strip().casefold()):
+        raise ValueError('Select the original compost batch with the exact requested name')
+    return request
 
 
 def closing_form_for_reopen(case):
-    if case.domain != 'safisana' or case.type != 'dryingbed' or not case.closed:
-        raise ValueError('Select an original, closed Safisana drying-bed case')
+    if case.domain != 'safisana' or case.type not in REQUEST_CASE_TYPES.values() or not case.closed:
+        raise ValueError('Select an original, closed Safisana drying-bed or compost case')
     closings = [tx for tx in case.get_closing_transactions() if not tx.revoked]
     if len(closings) != 1:
         raise ValueError('The closing history needs manual review in Case List')
@@ -130,8 +163,10 @@ def archive_closing_form_and_refresh(case, closing_form, supervisor_id):
 
 def closed_case_suggestions(domain, worker_request, search_name=None):
     """Find closed cases by name; the supervisor must still verify a case."""
-    validate_reopen_request(worker_request)
-    name = (request_from_form(worker_request)['name'] if search_name is None else search_name).strip()
+    request = validate_reopen_request(worker_request)
+    if domain != worker_request.domain:
+        raise ValueError('The selected project does not match this reopening request')
+    name = (request['name'] if search_name is None else search_name).strip()
     if len(name) > 120:
         raise ValueError('Bed or batch name must be 120 characters or fewer.')
     if not name:
@@ -139,7 +174,7 @@ def closed_case_suggestions(domain, worker_request, search_name=None):
     cases = []
     for database in get_db_aliases_for_partitioned_query():
         cases.extend(CommCareCase.objects.using(database).filter(
-            domain=domain, type='dryingbed', closed=True, deleted=False,
+            domain=domain, type=request['case_type'], closed=True, deleted=False,
             closed_on__isnull=False,
             **{('name__iexact' if search_name is None else 'name__icontains'): name},
         ).order_by('-closed_on')[:MAX_CANDIDATES])
@@ -157,7 +192,7 @@ def recent_reopen_requests(domain):
         return []
     cutoff = timezone.now() - timedelta(days=LOOKBACK_DAYS)
     forms = []
-    filters = Q(domain=domain, app_id=APP_ID, xmlns=REQUEST_XMLNS,
+    filters = Q(domain=domain, app_id=APP_ID, xmlns__in=tuple(REQUEST_CASE_TYPES),
                 state__in=(XFormInstance.NORMAL, XFormInstance.ARCHIVED),
                 received_on__gte=cutoff)
     for database in get_db_aliases_for_partitioned_query():
