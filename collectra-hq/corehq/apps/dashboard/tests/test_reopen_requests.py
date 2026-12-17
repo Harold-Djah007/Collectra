@@ -1,3 +1,4 @@
+import hashlib
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -7,7 +8,8 @@ import pytest
 from corehq.apps.app_manager.management.commands.stage_safisana_reopen_requests import APP_ID, REQUEST_XMLNS
 from corehq.apps.dashboard.reopen_requests import (
     COMPOST_REQUEST_XMLNS, archive_closing_form_and_refresh, closed_case_suggestions,
-    closing_form_for_reopen, reopen_requests_page, request_from_form, validate_reopen_request,
+    closing_form_for_reopen, edit_compost_closing_form_and_refresh, reopen_requests_page,
+    request_from_form, validate_reopen_request,
     validate_request_case,
 )
 from corehq.form_processor.models import XFormInstance
@@ -323,7 +325,7 @@ def test_supervisor_preview_rejects_wrong_compost_case_before_reading_closure():
         closing.assert_not_called()
 
 
-def test_compost_closing_form_uses_same_single_case_safety_and_restore_invalidation():
+def test_compost_closing_form_cannot_be_archived_and_uses_single_case_safety():
     case_xml = 'http://commcarehq.org/case/transaction/v2'
     xml = (f'<data><case xmlns="{case_xml}" case_id="original"><close/></case></data>').encode()
     closing = Mock(domain='safisana', state=XFormInstance.NORMAL)
@@ -331,10 +333,42 @@ def test_compost_closing_form_uses_same_single_case_safety_and_restore_invalidat
     case = SimpleNamespace(domain='safisana', type='compost', closed=True, case_id='original',
                            get_closing_transactions=lambda: [SimpleNamespace(revoked=False, form=closing)])
     assert closing_form_for_reopen(case) is closing
-    with patch('corehq.apps.dashboard.reopen_requests.invalidate_restore_cache') as invalidate:
+    with pytest.raises(ValueError, match='retain their bagging measurements'):
         archive_closing_form_and_refresh(case, closing, 'test-supervisor')
-        closing.archive.assert_called_once_with(user_id='test-supervisor')
-        invalidate.assert_called_once_with('safisana')
+    closing.archive.assert_not_called()
     closing.get_xml.return_value = xml.replace(b'<close/>', b'<create/><close/>')
     with pytest.raises(ValueError, match='created a case'):
         closing_form_for_reopen(case)
+
+
+def test_compost_correction_refuses_stale_review_before_submit():
+    case = SimpleNamespace(type='compost')
+    closing = Mock()
+    closing.get_xml.return_value = b'<original/>'
+    with patch('corehq.apps.dashboard.reopen_requests.submit_form_locally') as submit:
+        with pytest.raises(ValueError, match='changed'):
+            edit_compost_closing_form_and_refresh(case, closing, 'supervisor', 'stale')
+        submit.assert_not_called()
+
+
+def test_expected_form_revision_guard_rejects_stale_or_archived_form_before_deprecation():
+    from corehq.form_processor.parsers.form import locked_form
+
+    original = Mock(is_normal=True)
+    original.get_xml.return_value = b'<original/>'
+    form = SimpleNamespace(form_id='synthetic', domain='collectra-qa')
+    interface = Mock()
+    expected = hashlib.sha256(b'<different/>').hexdigest()
+    with patch('corehq.form_processor.parsers.form.XFormInstance.objects.get_form',
+               return_value=original), patch(
+                   'corehq.form_processor.parsers.form._handle_id_conflict'
+               ) as conflict, patch('corehq.form_processor.parsers.form.release_lock'):
+        with pytest.raises(ValueError, match='changed'):
+            with locked_form(form, interface, expected):
+                raise AssertionError('A stale form must never proceed to editing')
+        conflict.assert_not_called()
+        original.is_normal = False
+        with pytest.raises(ValueError, match='changed'):
+            with locked_form(form, interface, hashlib.sha256(b'<original/>').hexdigest()):
+                raise AssertionError('An archived form must never proceed to editing')
+        conflict.assert_not_called()
