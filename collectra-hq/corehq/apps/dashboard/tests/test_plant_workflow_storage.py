@@ -4,6 +4,8 @@ from uuid import uuid4
 from unittest.mock import patch
 
 from django.conf import settings
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.test import TestCase
 from lxml import etree
 
@@ -72,7 +74,14 @@ class PlantWorkflowStorageTest(TestCase):
             self.assertEqual(response.status_code, 200)
             xml = b''.join(response.streaming_content) if response.streaming else response.content
         finally:
-            response.close()
+            # Django's test client also disconnects this receiver while closing
+            # responses, so request cleanup cannot close the TestCase transaction.
+            was_connected = request_finished.disconnect(close_old_connections)
+            try:
+                response.close()
+            finally:
+                if was_connected:
+                    request_finished.connect(close_old_connections)
         root = etree.fromstring(xml)
         return root.xpath('//*[local-name()="case" and @case_id=$case_id]', case_id=case_id)
 
