@@ -59,7 +59,7 @@ def inventory(read, end):
     results = {}
     total = None
     while True:
-        query = urlencode(dict(received_on_start='2026-11-30T11:59:59Z', received_on_end=end,
+        query = urlencode(dict(received_on_start='2026-11-30T11:59:59', received_on_end=utc(end).replace(tzinfo=None).isoformat(),
                                limit=50, offset=len(results), format='json'))
         page = json.loads(read(BASE + 'v0.5/form/?' + query))
         meta = page['meta']

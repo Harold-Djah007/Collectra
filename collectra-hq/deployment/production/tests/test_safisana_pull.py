@@ -31,6 +31,9 @@ class PullTest(unittest.TestCase):
     def read(self, path):
         if path in self.blobs:
             return self.blobs[path]
+        filters = parse_qs(urlsplit(path).query)
+        self.assertEqual(filters['received_on_start'], ['2026-11-30T11:59:59'])
+        self.assertEqual(filters['received_on_end'], ['2026-12-31T09:35:00'])
         offset = int(parse_qs(urlsplit(path).query)['offset'][0])
         return json.dumps(dict(objects=self.items[offset:offset+50],
                                meta=dict(offset=offset, total_count=156, next=offset < 150)))
