@@ -85,3 +85,19 @@ class TestRun(unittest.TestCase):
         read.return_value = 'MemAvailable: 7340032 kB'
         self.ctx['run'] = Mock(return_value=b'14000000000')
         self.ctx['capacity']()
+
+    def test_sandbox_view_configuration(self):
+        tag = self.ctx['TAG']
+        for replies in (['other'], [tag, 'other'], [tag, 'commcarehq', '"false"']):
+            self.ctx['docker'] = Mock(side_effect=replies)
+            with self.assertRaises(RuntimeError):
+                self.ctx['configure_couch']('test')
+        self.ctx['docker'] = Mock(side_effect=[tag, 'commcarehq', '"0"', '"0"'])
+        self.ctx['configure_couch']('test')
+        args = self.ctx['docker'].call_args.args
+        self.assertEqual(args[:4], ('exec', 'test', 'sh', '-ec'))
+        self.assertIn('127.0.0.1:5984/_node/_local/_config/ken/$1', args[4])
+        self.assertEqual([c.args[-1] for c in self.ctx['docker'].call_args_list[-2:]],
+                         ['batch_channels', 'incremental_channels'])
+        with self.assertRaises(RuntimeError):
+            self.ctx['configure_couch'](self.live)

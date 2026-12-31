@@ -83,6 +83,23 @@ def start(service, mb, cpus, env=None, command=(), options=()):
     return cid
 
 
+def configure_couch(couch):
+    require(couch in CREATED)
+    require(docker('inspect', '--format', '{{index .Config.Labels "safisana.rehearsal"}}', couch) == TAG)
+    db = docker('exec', LIVE, 'printenv', 'COUCHDB_DATABASE')
+    require(db == 'commcarehq')
+    step('sandbox CouchDB on-demand view indexing')
+    # Only the disposable database. Explicit view queries still build indexes.
+    command = """
+    url=http://127.0.0.1:5984/_node/_local/_config/ken/$1
+    auth="$COUCHDB_USER:$COUCHDB_PASSWORD"
+    curl -fsS -u "$auth" -X PUT -H 'Content-Type: application/json' -d '"0"' "$url" >/dev/null
+    curl -fsS -u "$auth" "$url"
+    """
+    for option in ('batch_channels', 'incremental_channels'):
+        require(json.loads(docker('exec', couch, 'sh', '-ec', command, 'sh', option)) == '0')
+
+
 def couch_ready(couch, web):
     require(couch in CREATED and web in CREATED)
     state = docker('inspect', '--format',
@@ -104,6 +121,8 @@ def check_restored_couch(couch, web):
         if attempt:
             time.sleep(20)
         couch_ready(couch, web)
+        usage = docker('stats', '--no-stream', '--format', '{{.MemUsage}}', couch, timeout=20)
+        print('Sandbox CouchDB memory', usage, flush=True)
 
 
 def cleanup():
@@ -152,6 +171,7 @@ def setup():
     couch = start('couch', 1024, .25, dict(COUCHDB_USER='collectra', COUCHDB_PASSWORD=pw,
                                          ERL_FLAGS='+S 2:2'), ['--with-haproxy'])
     wait(couch, 'curl','-fsS','http://127.0.0.1:5984/_up')
+    configure_couch(couch)
     docker('exec',couch,'sh','-ec',
            'for db in _users _replicator _global_changes commcarehq; do curl -sS -u "$COUCHDB_USER:$COUCHDB_PASSWORD" -X PUT "http://127.0.0.1:5984/$db?q=1&n=1"; done')
     start('redis', 160, .1)
