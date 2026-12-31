@@ -1,5 +1,10 @@
 # Collectra development handover
 
+## December 31 • 22:09 UTC source check
+
+- [x] Read-only HQ Submission History by Submission Time for December 31 UTC returned zero. Raw Forms across six categories showed December 29 latest. No new transfer needed at check time. Branch `codex/safisana-launch-runbooks`, PR #36, baseline `9a12c29e`, five CI checks passed, HQ Python quality pending. Documentation only.
+- [ ] Recheck after final device sync before access ends. Preserve any new receipts separately. Still verify R4 and off-host recovery independently.
+
 ## December 31 • 18:38:29 UTC R3 stop
 
 - [x] CouchDB survived. Sandbox BlobDB failed on bucket creation before any live import. Error code unconfirmed. Prior PR head passed six CI checks.
