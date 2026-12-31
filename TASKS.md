@@ -1,5 +1,11 @@
 # Collectra launch tasks
 
+## December 31 • batch through 15:23 UTC
+
+- [x] Publish conditional HQ rehearsal/import runner on `codex/safisana-launch-runbooks` at `ff941dea`. 53 local tests passed.
+- [ ] Run the isolated replay and conditional import on the existing VM. Confirm 156 original XMLs and timestamps, 53 cases, worker matches and no lost locations. No live completion evidence yet.
+- [ ] Reconcile post-cutoff submissions and reporting separately. Verify off-host backup and full recovery before final signoff.
+
 CommCare remains the official platform through the approved **December 31, 2026 cutover**. Normal Collectra operations start **January 1, 2027**. Check [the handover](DEVELOPMENT_HANDOVER.md) for the observed revisions and runs. Update the status alongside the evidence.
 
 ## Complete at the recorded checkpoint

@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • conditional migration runner
+
+Branch `codex/safisana-launch-runbooks`, draft PR #36, implementation `ff941dea`. Operator confirmed backup checksums and PostgreSQL-only restore. The fixed snapshot through 15:23 UTC has 156 missing forms, five matched workers and 53 referenced cases. No location was inferred. No live write confirmed. All 53 local production deployment tests passed, including failure gates. Local PostgreSQL container smoke test passed. Full HQ replay remains untested on the VM.
+
+Next, run the pinned deploy/production/december_run.py as the VM operator from the private snapshot directory with `--apply-after-pass` under a transient service. This authorization covers only this batch after isolated replay, readback and cleanup. If stopped during live processing, reconcile the private log against stored IDs before any retry. Require LIVE VERIFIED 156, then check case outcomes, report visibility and later arrivals. No reporting switch or full disaster recovery signoff.
+
 Remote evidence reconciled December 9, 2026 at 16:56 UTC. Collectra replaces CommCare for Safisana. This handover is published on `codex/safisana-launch-runbooks` in draft PR #36. Recheck each remote head and CI result when starting a new session.
 
 CommCare remains Safisana's official data collection platform. The approved transition plan targets **December 31, 2026 for cutover** and **January 1, 2027 for normal Collectra operations**. The exact final-sync and cutover times in UTC still need approval. Use synthetic submissions for pre-cutover reporting verification.
