@@ -11,6 +11,12 @@ CommCare remains the official collection platform through the approved December 
 
 Before scheduling the production write window, record the UTC source watermark and its tie-breaker, the rehearsal manifest checksum, backup age and restore results, and owners for exceptions and reporting. Measure import and reconciliation time during rehearsal against the December 31, 2026 launch window and record the available rollback time. Keep the write window pending while any of that evidence is missing.
 
+## Interim catch-up before evening sync
+
+1. Keep CommCare collecting. In the authorized source session, capture an interim upper boundary from server receipt time when the export is taken. Include the instance ID tie-breaker or a documented overlap. Export the in-scope source forms and attachments, then inventory the corresponding Collectra scope, including Collectra-only records. If the previous export manifest is unavailable, use complete source and target inventories through the agreed scope.
+2. Compare the inventories before any writes. Report source-only, equivalent, same-ID conflict and target-only counts. Hold conflicting and incomplete records. Confirm equivalent IDs, attachments and case history. Follow the backup, rehearsal and approval gates below before applying even an interim batch.
+3. Record the latest independently reconciled boundary after a successful interim import. Preserve its pre-import and post-import inventories. Start the evening comparison from that verified boundary with overlap, or rerun the full scoped comparison. If the interim import is pending, carry forward the prior verified boundary. Agree on the final sync cutoff and reconcile offline arrivals before the production reporting switch.
+
 ## December 31 synchronization and export
 
 1. Capture a sync confirmation for each worker or device and verify receipt in CommCare. Record any unreachable devices or unsent forms with the owner and disposition. Keep source queues and device data intact.

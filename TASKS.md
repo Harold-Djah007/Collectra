@@ -33,6 +33,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 ## In progress
 
 - [ ] Update and publish the handover and task list after each meaningful development milestone until the project is complete.
+- [ ] Verify the last completed import in the authorized operator record. Take an interim CommCare receipt boundary and compare approved source and Collectra inventories ahead of evening final sync. Apply only after the recovery and reconciliation gates pass.
 
 - [ ] Measure cold, unchanged, and one-edit builds end to end on an isolated HQ staging stack. Verify concurrent builds and validator failure recovery before any rollout.
 
