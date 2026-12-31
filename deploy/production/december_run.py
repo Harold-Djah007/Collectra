@@ -58,7 +58,9 @@ def image(service):
 
 def capacity():
     mem = int(re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())[1])
-    require(mem >= 6 * 1024 * 1024)
+    print('Host available MiB', mem // 1024, flush=True)
+    # 5856 MiB combined sandbox limits plus 1312 MiB for host overhead.
+    require(mem >= 7 * 1024 * 1024)
     path = docker('info', '--format', '{{.DockerRootDir}}')
     require(int(run('sudo', '-n', 'df', '-B1', '--output=avail', path).split()[-1]) > 12 * 1024**3)
 
@@ -93,6 +95,15 @@ def couch_ready(couch, web):
              "r=urllib.request.urlopen('http://127.0.0.1:5984/_up',timeout=5); "
              "print(json.load(r).get('status')=='ok')")
     require(docker('exec', '-w', '/vendor', web, 'uv', 'run', '--no-sync', 'python', '-I', '-c', probe, timeout=15) == 'True')
+
+
+def check_restored_couch(couch, web):
+    step('sandbox CouchDB post-restore observation')
+    # The first run lost CouchDB 38 seconds after the document load.
+    for attempt in range(4):
+        if attempt:
+            time.sleep(20)
+        couch_ready(couch, web)
 
 
 def cleanup():
@@ -138,7 +149,7 @@ def setup():
            'gzip -dc | psql -Xq -v ON_ERROR_STOP=1 -h 127.0.0.1 -U rehearsal_admin -d postgres',
            data=backup(SQL))
     pw = secrets.token_hex(24)
-    couch = start('couch', 512, .25, dict(COUCHDB_USER='collectra', COUCHDB_PASSWORD=pw,
+    couch = start('couch', 1024, .25, dict(COUCHDB_USER='collectra', COUCHDB_PASSWORD=pw,
                                          ERL_FLAGS='+S 2:2'), ['--with-haproxy'])
     wait(couch, 'curl','-fsS','http://127.0.0.1:5984/_up')
     docker('exec',couch,'sh','-ec',
@@ -168,14 +179,14 @@ def setup():
                 ['--user','root','--entrypoint','sh'])
     require(docker('exec',web,'sh','-c','ls /sys/class/net') == 'lo')
     def manage(*args):
-        docker('exec','-w','/vendor',web,'uv','run','--no-sync','python','manage.py',*args)
+        docker('exec','-w','/vendor',web,'uv','run','--no-sync','python','manage.py',*args, timeout=3600)
     for command in ('sync_couch_views','create_kafka_topics'):
         step('sandbox '+command)
         manage(command)
     step('restore domain and CouchDB documents')
     docker('exec','-i',web,'sh','-c','cat >/tmp/domain.zip',data=archive)
     manage('load_domain_data','/tmp/domain.zip','--loader','domain','--loader','couch','--loader','toggles')
-    couch_ready(couch, web)
+    check_restored_couch(couch, web)
     step('restore isolated BlobDB')
     docker('exec','-i',web,'sh','-c','cat >/tmp/blob.tar.gz',data=backup(BLOB))
     manage('run_blob_import','/tmp/blob.tar.gz')

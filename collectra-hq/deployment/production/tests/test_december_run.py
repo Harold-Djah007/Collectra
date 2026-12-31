@@ -67,3 +67,21 @@ class TestRun(unittest.TestCase):
         self.ctx['docker'] = Mock(side_effect=['true false 0', 'True'])
         self.ctx['couch_ready']('test', 'web')
         self.assertIn('127.0.0.1:5984/_up', self.ctx['docker'].call_args.args[-1])
+
+    def test_delayed_couch_loss_stops_before_blob(self):
+        self.ctx['time'] = Mock()
+        self.ctx['couch_ready'] = Mock(side_effect=[None, None, RuntimeError()])
+        with self.assertRaises(RuntimeError):
+            self.ctx['check_restored_couch']('db', 'web')
+        self.assertEqual(self.ctx['time'].sleep.call_count, 2)
+
+    def test_capacity_guard(self):
+        self.ctx['Path'] = Mock()
+        read = self.ctx['Path'].return_value.read_text
+        read.return_value = 'MemAvailable: 7340031 kB'
+        with self.assertRaises(RuntimeError):
+            self.ctx['capacity']()
+        self.ctx['docker'].assert_not_called()
+        read.return_value = 'MemAvailable: 7340032 kB'
+        self.ctx['run'] = Mock(return_value=b'14000000000')
+        self.ctx['capacity']()
