@@ -57,3 +57,13 @@ class TestRun(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.execute({}, True)
         self.assertEqual(len(self.calls), 2)
+
+    def test_couch_probe(self):
+        self.ctx['CREATED'].append('web')
+        for state, result in [('false true 137', 'True'), ('true false 0', 'False')]:
+            self.ctx['docker'] = Mock(side_effect=[state, result])
+            with self.assertRaises(RuntimeError):
+                self.ctx['couch_ready']('test', 'web')
+        self.ctx['docker'] = Mock(side_effect=['true false 0', 'True'])
+        self.ctx['couch_ready']('test', 'web')
+        self.assertIn('127.0.0.1:5984/_up', self.ctx['docker'].call_args.args[-1])

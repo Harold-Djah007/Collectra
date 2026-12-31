@@ -81,6 +81,20 @@ def start(service, mb, cpus, env=None, command=(), options=()):
     return cid
 
 
+def couch_ready(couch, web):
+    require(couch in CREATED and web in CREATED)
+    state = docker('inspect', '--format',
+                   '{{.State.Running}} {{.State.OOMKilled}} {{.State.ExitCode}}', couch)
+    require(re.fullmatch(r'(true|false) (true|false) [0-9]+', state))
+    running, oom, code = state.split()
+    print('Sandbox CouchDB running=' + running + ' oom=' + oom + ' exit=' + code, flush=True)
+    require(state == 'true false 0')
+    probe = ("import json,urllib.request; "
+             "r=urllib.request.urlopen('http://127.0.0.1:5984/_up',timeout=5); "
+             "print(json.load(r).get('status')=='ok')")
+    require(docker('exec', '-w', '/vendor', web, 'uv', 'run', '--no-sync', 'python', '-I', '-c', probe, timeout=15) == 'True')
+
+
 def cleanup():
     while CREATED:
         cid = CREATED[-1]
@@ -161,12 +175,15 @@ def setup():
     step('restore domain and CouchDB documents')
     docker('exec','-i',web,'sh','-c','cat >/tmp/domain.zip',data=archive)
     manage('load_domain_data','/tmp/domain.zip','--loader','domain','--loader','couch','--loader','toggles')
+    couch_ready(couch, web)
     step('restore isolated BlobDB')
     docker('exec','-i',web,'sh','-c','cat >/tmp/blob.tar.gz',data=backup(BLOB))
     manage('run_blob_import','/tmp/blob.tar.gz')
+    couch_ready(couch, web)
     step('verify historical form XML')
     manage('check_forms_have_xml','safisana','/tmp/report.csv')
     require(docker('exec',web,'sh','-c','wc -l </tmp/report.csv') == '1')
+    couch_ready(couch, web)
     return web
 
 WORKER = r"""
@@ -253,6 +270,13 @@ def execute(payload, apply):
         initial, final = invoke(target, payload, live, True)
         step('isolated HQ repeat verification')
         invoke(target, payload, live, False, final)
+    except Exception:
+        if len(CREATED) == 8:
+            try:
+                couch_ready(CREATED[1], CREATED[-1])
+            except Exception:
+                print('Sandbox CouchDB probe failed', flush=True)
+        raise
     finally:
         cleanup()
     step('REHEARSAL PASS')
