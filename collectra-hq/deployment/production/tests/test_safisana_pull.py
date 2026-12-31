@@ -56,3 +56,21 @@ class PullTest(unittest.TestCase):
         self.items[50] = self.items[0]
         with self.assertRaises(ValueError):
             pull['capture'](self.read, self.dest, END)
+
+    def test_reader(self):
+        from unittest.mock import patch
+        with patch.dict(pull['reader'].__globals__) as scope:
+            from unittest.mock import MagicMock
+            opener = scope['build_opener'] = MagicMock()
+            read = pull['reader']('sample@example.org', 'dummy')
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = b'example'
+            self.assertEqual(read('/a/safisana/api/test'), b'example')
+            request = opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.host, 'www.commcarehq.org')
+            self.assertNotIn('Authorization', request.headers)
+            self.assertIn('Authorization', request.unredirected_hdrs)
+            self.assertIsNone(opener.call_args.args[0].redirect_request())
+            with self.assertRaises(ValueError):
+                read('https://example.org/')

@@ -8,7 +8,8 @@ import re
 import sys
 import warnings
 from datetime import datetime, timezone
-from http.client import HTTPSConnection
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit, unquote
 from xml.etree import ElementTree
@@ -32,19 +33,25 @@ def utc(value):
 def reader(email, secret):
     require(re.fullmatch(r'[^:\s]+@[^:\s]+', email) and secret and not re.search(r'\s', secret))
 
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+    opener = build_opener(NoRedirect())
+
     def read(path):
-        require(path.startswith(BASE))
-        conn = HTTPSConnection(HOST, timeout=60)
+        require(path.startswith(BASE) and not path.startswith('//'))
+        request = Request('https://' + HOST + path)
+        request.add_unredirected_header('Authorization', f'ApiKey {email}:{secret}')
         try:
-            conn.request('GET', path, headers={'Authorization': f'ApiKey {email}:{secret}'})
-            response = conn.getresponse()
-            if response.status != 200:
-                raise RuntimeError(f'HTTP {response.status}')
-            data = response.read(67108865)
-            require(0 < len(data) <= 67108864)
-            return data
-        finally:
-            conn.close()
+            with opener.open(request, timeout=60) as response:
+                require(response.status == 200)
+                data = response.read(67108865)
+                require(0 < len(data) <= 67108864)
+                return data
+        except HTTPError as exc:
+            exc.close()
+            raise RuntimeError(f'HTTP {exc.code}') from None
     return read
 
 
