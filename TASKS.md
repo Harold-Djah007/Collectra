@@ -29,6 +29,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [x] Publish the cutover checklist, approval gates and rollback procedure for reuse of the existing reporting model.
 - [x] Record the Collectra Android interface and five synthetic practice flows. Verify all five practice saves in API 29 emulator logs at `6ae069c1`.
 - [x] Recheck December 31 cutover tooling and the isolated SQL reconciliation rehearsal. Record the historical migration boundary and the current Power BI refresh timestamp in the handover.
+- [x] Count the two pages of visible CommCare submission IDs for the interim overlap window. Record the UTC report scope and keep the IDs private.
 
 ## In progress
 
