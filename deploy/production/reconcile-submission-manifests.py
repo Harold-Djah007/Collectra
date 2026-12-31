@@ -6,7 +6,9 @@ import csv
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
+from xml.etree import ElementTree
 
 HEADER = ["instance_id", "sha256"]
 SHA256 = re.compile(r"[a-fA-F0-9]{64}")
@@ -122,6 +124,34 @@ def reconcile(source, before, after=None):
     return details, bool(conflicts or discrepancies)
 
 
+def stage_source_only(source_path, target_path, destination, source, selected):
+    if not selected:
+        return 0
+    destination_path = destination.resolve()
+    if any(destination_path.is_relative_to(root.resolve()) for root in (source_path, target_path)):
+        raise ValueError("staging directory must be outside both input inventories")
+
+    destination.mkdir(mode=0o700)
+    try:
+        for instance_id in selected:
+            shutil.copytree(source_path / instance_id, destination / instance_id, symlinks=True)
+        if read_raw_export(destination) != {instance_id: source[instance_id] for instance_id in selected}:
+            raise ValueError("staged XML or attachment fingerprints differ from the source inventory")
+        for instance_id in selected:
+            try:
+                root = ElementTree.parse(destination / instance_id / "form.xml").getroot()
+            except ElementTree.ParseError:
+                raise ValueError("a staged form contains invalid XML") from None
+            embedded_ids = [node.text for meta in root if meta.tag.rsplit("}", 1)[-1] == "meta"
+                            for node in meta if node.tag.rsplit("}", 1)[-1] == "instanceID"]
+            if len(embedded_ids) != 1 or not embedded_ids[0] or embedded_ids[0].removeprefix("uuid:") != instance_id:
+                raise ValueError("a staged form's XML instance ID differs from its directory ID")
+    except (OSError, ValueError):
+        shutil.rmtree(destination)
+        raise
+    return len(selected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Approved source delta")
@@ -131,7 +161,11 @@ def main():
     formats.add_argument("--raw-exports", action="store_true", help="Compare directories from export_domain_forms_raw")
     formats.add_argument("--reporting-rows", action="store_true", help="Verify staged reporting row manifests (JSONL)")
     parser.add_argument("--include-ids", action="store_true", help="Include keys in the private report")
+    parser.add_argument("--stage-source-only", type=Path, metavar="NEW_PRIVATE_DIRECTORY",
+                        help="Copy source-only raw forms into a new private directory when the comparison is clean")
     args = parser.parse_args()
+    if args.stage_source_only is not None and (not args.raw_exports or args.after is not None):
+        parser.error("--stage-source-only requires --raw-exports without --after")
     read = read_raw_export if args.raw_exports else read_manifest
     if args.reporting_rows:
         if args.after is None:
@@ -146,6 +180,13 @@ def main():
 
     details, needs_review = reconcile(source, before, after)
     report = {"counts": {name: len(ids) for name, ids in details.items()}, "needs_review": needs_review}
+    if args.stage_source_only is not None and not needs_review:
+        try:
+            report["staged_count"] = stage_source_only(
+                args.source, args.before, args.stage_source_only, source, details["source_only"],
+            )
+        except (OSError, ValueError) as error:
+            parser.exit(1, f"Staging failed: {error}\n")
     if args.include_ids:
         report["logical_keys" if args.reporting_rows else "instance_ids"] = details
     print(json.dumps(report, indent=2))

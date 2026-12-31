@@ -35,6 +35,16 @@ python3 deploy/production/reconcile-submission-manifests.py "$source_manifest" "
 
 When both inventories use the existing `export_domain_forms_raw` folder layout, pass `--raw-exports` and the inventory directories in place of the CSV paths. This mode hashes the raw XML and all declared attachments and rejects incomplete inventories. Check receipt times, user and app mappings, and status separately. Compare equivalent representations when an exporter transforms XML bytes.
 
+Once the authorized operator has captured the complete, read-only inventories, prepare a batch in an access-controlled workspace outside Git. Supply a path that does not already exist. The command creates a private directory only when the comparison has source-only forms and no same-ID conflict. It copies the complete selected form directories, checks the copied XML and attachment fingerprints, and matches each embedded XML instance ID to its folder. A retry against a refreshed, reconciled target stages zero records. Keep the raw files and command diagnostics private.
+
+```bash
+umask 077
+python3 deploy/production/reconcile-submission-manifests.py --raw-exports \
+  --stage-source-only "$private_batch_dir" "$source_raw_export" "$target_raw_inventory"
+```
+
+The batch is an offline rehearsal input. Validate the source receipt boundary, app and worker mapping, state, attachment references, and case transaction order independently. The raw importer can continue after a rejected form and does not guarantee case transaction order, so reconcile by stable ID and case history during rehearsal and before retrying a partial import.
+
 The first command reports source-only, equivalent, conflicting, and target-only counts. The second checks that all source-only forms were added, pre-existing records were preserved, and no unexpected forms appeared. Use the same pre-import baseline for the final audit. To check a retry, compare the source delta against a fresh baseline taken after the first accepted import.
 
 Exit status 2 means a same-ID conflict or post-import discrepancy needs review. Exit status 1 means the manifest is invalid or unreadable. Use `--include-ids` only in a private operator session. The comparison reads files and sends no requests to either system. Reconcile case history, source events, and reporting separately.

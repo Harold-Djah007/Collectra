@@ -94,6 +94,48 @@ class SubmissionManifestReconciliationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
 
+    def test_staging_copies_only_missing_forms_with_attachments_and_preserves_inputs(self):
+        source, target, batch = (self.path / name for name in ("source", "target", "batch"))
+        for root, form_ids in ((source, ("shared", "missing")), (target, ("shared", "target-only"))):
+            for form_id in form_ids:
+                form = root / form_id
+                form.mkdir(parents=True)
+                (form / "metadata.json").write_text('{"attachments": ["photo.jpg"]}', encoding="utf-8")
+                (form / "form.xml").write_text(
+                    f'<data><meta xmlns="http://openrosa.org/jr/xforms"><instanceID>uuid:{form_id}'
+                    '</instanceID></meta></data>', encoding="utf-8",
+                )
+                (form / "photo.jpg").write_bytes(b"synthetic-photo")
+
+        command = [sys.executable, SCRIPT, "--raw-exports", source, target, "--stage-source-only", batch]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["staged_count"], 1)
+        staged = batch / "missing"
+        self.assertEqual(list(batch.iterdir()), [staged])
+        for entry in staged.iterdir():
+            self.assertEqual(entry.read_bytes(), (source / "missing" / entry.name).read_bytes())
+        self.assertEqual({entry.name for entry in target.iterdir()}, {"shared", "target-only"})
+
+        repeat = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(repeat.returncode, 1, repeat.stderr)
+        self.assertTrue(staged.is_dir())
+
+        next_batch = self.path / "next-batch"
+        command[-1] = next_batch
+        (source / "missing" / "form.xml").write_text(
+            "<data><meta><instanceID>wrong</instanceID></meta></data>", encoding="utf-8",
+        )
+        invalid = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(invalid.returncode, 1, invalid.stderr)
+        self.assertIn("XML instance ID differs", invalid.stderr)
+        self.assertFalse(next_batch.exists())
+
+        (source / "shared" / "photo.jpg").write_bytes(b"different-photo")
+        conflict = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(conflict.returncode, 2, conflict.stderr)
+        self.assertFalse(next_batch.exists())
+
     def compare_reporting(self, source, before, after, *options):
         paths = [self.path / f"{name}.jsonl" for name in ("source", "before", "after")]
         for path, rows in zip(paths, (source, before, after)):
