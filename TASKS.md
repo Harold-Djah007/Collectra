@@ -1,5 +1,11 @@
 # Collectra launch tasks
 
+## December 31 • 22:19 UTC case reconciliation
+
+- [x] Read-only comparison of 53 unique source cases traced from matched form links and 53 corresponding HQ details. All case IDs, owner group IDs, last submitter account references, statuses, displayed closure and modified dates matched. Nine open and 44 closed. No dedicated site fields visible. Four last submitter profiles had no selected source location and populated destination locations. Current assignments cannot establish historical site attribution.
+- [ ] Source group membership page returned 403. Confirm full rosters from an authorized export and compare current sites to approved assignments. Do not infer historical GPS or rerun import. Retain separate log, backup and final sync checks.
+- Documentation only on codex/safisana-launch-runbooks PR #36, baseline e4a3e3e7. Six CI checks passed on baseline.
+
 ## December 31 • 22:12 UTC live HQ reconciliation
 
 - [x] Read-only Submission History on both platforms, all application pages, Submission Time UTC. From Nov 30 12:00 through Dec 31 15:23, all 156 distinct source form IDs were visible exactly once in Collectra with identical displayed seconds and worker labels. Eleven form labels differed only by Bagging capitalization. Full calendar range included 180 source and 190 target rows. All 180 source IDs matched. Ten target-only IDs are outside the source set. Do not replay the batch.
