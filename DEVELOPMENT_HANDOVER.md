@@ -28,6 +28,13 @@ A second local integration check used #34 at `5618bebf`, #35 at `ad41352e`, #36 
 
 ## Recovery and reporting access
 
+### December 31 cutover preflight
+
+- Reviewed draft #36 at `1084181e` and restore candidate #37 at `b01a4d80`. All six hosted checks passed on each reviewed head. Locally, all 37 production-tooling tests on #36, 16 local tooling tests on #37, and four workbook inventory tests passed. Collectra HQ returned HTTP 200 at its login page, which confirms reachability.
+- The recovered November 30 comparison covers 165 forms and 81 cases through 12:00 UTC. Treat this as a historical comparison boundary. The authoritative source manifest, final device sync sign-off and final UTC server receipt boundary remain outstanding. Compare complete approved source and target ID inventories if the authoritative prior boundary cannot be recovered.
+- The isolated SQL Server 2022 exporter and reconciliation rehearsal passed at `1084181e`, with two existing upstream timestamp deprecation warnings. Power BI showed December 31 at 12:02:03 AM as the existing model's last refresh and January 1 at 12:00 AM as the next scheduled refresh, in the UI's displayed time. The refresh timestamp does not establish the CommCare export watermark or a Collectra feed. The deployed job, workbook, verified export checkpoint and SQL readback are still needed.
+- The production import and reporting switch remain pending. Next, obtain the final sync evidence and approved manifests, and verify the current matching logical and BlobDB archives and checksum manifest on an approved empty recovery stack. Reconcile the catch-up delta in isolation. Independently confirm the exporter contract and rehearse the SQL and existing model trace before approving a reporting switch.
+
 - No approved logical backup, matching BlobDB archive, or isolated recovery target was available from this workspace. The latest synthetic restore checks exercise the command preflight. The December 1 PostgreSQL restore remains the recorded database recovery evidence. Full recovery awaits the approved archive set and an existing empty recovery stack.
 - The runbook's eight T-SQL SELECT queries parsed locally. All six Azure CLI reporting commands were checked for read-only SQL metadata or Power BI GET operations. Live Azure SQL verification awaits approved read-only access and confirmation of the Collectra reporting source.
 - Once access is available, verify both archives against the approved manifest and run the verified restore candidate on the isolated stack. Record the recovery point, elapsed time, service health, domain XML, and attachment checks.
