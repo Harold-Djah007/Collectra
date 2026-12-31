@@ -32,6 +32,7 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [x] Count the two pages of visible CommCare submission IDs for the interim overlap window. Record the UTC report scope and keep the IDs private.
 - [x] Compare the same UTC Submission History window on CommCare and Collectra. Record 24 shared IDs, 156 post-cutoff migration candidates and 10 Collectra-only IDs within report scope.
 - [x] Add and test offline staging of source-only raw forms, verifying XML IDs and attachment fingerprints before handing the batch to isolated rehearsal.
+- [x] Verify the dashboard export options and publish the operator commands for capturing the raw Collectra inventory and detecting non-normal record collisions.
 
 ## In progress
 

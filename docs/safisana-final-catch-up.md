@@ -56,4 +56,37 @@ Exit status 2 means a same-ID conflict or post-import discrepancy needs review. 
 3. Verify XML availability with `verify-domain.sh safisana` and compare key dashboards with the reconciled source and target reports. Before cutover, rehearse the Azure SQL and Power BI trace with synthetic IDs. During the approved cutover, verify the reconciled eligible records against the live model using the documented query or refresh mode. Compare historical site values with the submitted snapshots and preserve blanks where the source had no snapshot.
 4. Retain the signed manifest, backup evidence, import log, exceptions and reconciliation totals. Hold go-live approval for unexplained discrepancies, missing attachments or unresolved destructive conflicts. If an import fails, stop subsequent batches, preserve the write ledger, and reconcile the partial result before any retry or restore decision.
 
+## Operator handoff for the interim batch
+
+1. **Source project administrator.** In the approved Safisana workspace, use the existing authorized CommCare raw export route or request a scoped export from Dimagi. Record the actual UTC server-receipt upper bound, overlap and equal-time handling. Supply the original XML, all referenced attachments, and per-form metadata for receipt time, app and build, user, state and affected cases. Keep IDs and files private. The dashboard's form exports are analytical CSV or Excel definitions. The individual Raw XML view and ID lookup do not supply a complete bulk import package. If using the authorized Forms API, use its attachment links for the original files and document which metadata and case events it covers. Hold any form that cannot be reconstructed faithfully.
+2. **Azure operator.** Run the read-only Collectra export and separate state inventory below under the existing production Compose project. Supply the configured host directory mapped to `/backups`. Record both capture times and check for target arrivals between snapshots. The stock raw export selects normal forms. The separate state inventory prevents an archived, deleted or other non-normal ID from being mistaken for a missing form. Keep both outputs on approved private storage.
+
+```bash
+set -euo pipefail
+cd /srv/collectra/deploy/production
+umask 077
+read -r -p 'Approved host directory mapped to /backups: ' backup_root
+test -d "$backup_root" && test "${backup_root#/}" != "$backup_root" || exit 1
+private_dir=$(mktemp -d "${backup_root%/}/safisana-interim.XXXXXXXX") || exit 1
+in_container="/backups/${private_dir##*/}"
+docker compose exec -T --user root web sh -c \
+  'umask 077; exec uv run --no-sync python manage.py export_domain_forms_raw safisana "$1"' \
+  sh "$in_container/target-normal"
+docker compose exec -T web uv run --no-sync python manage.py shell > "$private_dir/target-states.json" <<'PY'
+import json
+from corehq.form_processor.models import XFormInstance
+
+manager = XFormInstance.objects
+states = {kind: manager.get_form_ids_in_domain("safisana", kind)
+          for kind in XFormInstance.DOC_TYPE_TO_STATE}
+states["deleted"] = manager.get_deleted_form_ids_in_domain("safisana")
+print(json.dumps(states, sort_keys=True))
+PY
+python3 -m json.tool "$private_dir/target-states.json" >/dev/null
+```
+
+3. **Migration lead.** Check that the normal-state ID list agrees with the raw inventory. Compare the approved source IDs against all target states. Hold non-normal collisions and records with missing or unclear state or case history. Run the [offline comparison and staging command](#compare-submission-manifests) on the reviewed normal source input and complete normal target inventory. The 156 report candidates are a starting point. The reconciled source-only count determines the batch.
+4. **Azure operator.** Identify the latest complete backup and record its UTC recovery point. Run `./backup-domain.sh safisana` if a fresh pre-import backup is needed. Verify the checksummed logical archive, BlobDB archive and PostgreSQL dump using the [backup evidence procedure](safisana-launch-verification.md#backup-and-recovery-evidence). Use the verified restore candidate from draft PR #37 on an approved empty isolated stack, then run `./healthcheck.sh` and `./verify-domain.sh safisana` there. Return the recovery point, restore duration, health and XML results, and attachment verification. Production is the backup source. Recovery runs on the isolated stack.
+5. **Migration lead and Azure operator.** Rehearse the exact staged batch there with outbound effects disabled. Compare case transaction order, attachments, receipt times, location and app and worker identity. Verify that pre-existing submissions remain intact and a retry contributes no additional records. Refresh the target baseline before the write window. The Azure operator provides or runs the rehearsed HQ execution using only the approved delta, then captures the post-import inventory for comparison. Stop on an unexplained count or history change and reconcile before retrying. Leave the reporting switch pending until its SQL and Power BI checks pass.
+
 See the [reporting transition and rollback checklist](safisana-reporting-transition.md), [production backup and restore](../deploy/production/README.md), and [submission location tracking](submission-location-tracking.md).
