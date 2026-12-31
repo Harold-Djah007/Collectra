@@ -101,3 +101,38 @@ class TestRun(unittest.TestCase):
                          ['batch_channels', 'incremental_channels'])
         with self.assertRaises(RuntimeError):
             self.ctx['configure_couch'](self.live)
+
+    def test_prior_error_gate(self):
+        msg = 'An error occurred ({}) when calling the {} operation: private'
+        check = self.ctx['check_previous_failure']
+        for code in ['BucketAlreadyOwnedByYou', 'BucketAlreadyExists']:
+            check(msg.format('404', 'HeadBucket') + msg.format(code, 'CreateBucket'))
+        for log in ['', msg.format('AccessDenied', 'CreateBucket'), msg.format('404', 'HeadBucket')]:
+            with self.assertRaises(RuntimeError):
+                check(log)
+
+    def test_private_minio(self):
+        from unittest.mock import patch, call
+        import sys
+        boto = Mock()
+        client = boto.client.return_value
+        client.list_buckets.return_value = {'Buckets': []}
+        client.list_objects_v2.return_value = {'KeyCount': 0}
+        env = dict(MINIO_ROOT_USER='rehearsal', MINIO_ROOT_PASSWORD='dummy')
+        with patch.dict(sys.modules, boto3=boto):
+            for url in ['http://minio:9980/', 'http://127.0.0.1:9980/']:
+                with patch.dict('os.environ', dict(env, MINIO_URL=url)):
+                    if 'minio' in url:
+                        with self.assertRaises(RuntimeError):
+                            exec(self.ctx['INIT_BUCKET'], {})
+                        boto.client.assert_not_called()
+                    else:
+                        exec(self.ctx['INIT_BUCKET'], {})
+                        client.list_buckets.return_value = {'Buckets': ['existing']}
+                        with self.assertRaises(RuntimeError):
+                            exec(self.ctx['INIT_BUCKET'], {})
+        self.assertEqual(client.method_calls[1:3], [call.create_bucket(Bucket='blobdb'),
+                                                  call.head_bucket(Bucket='blobdb')])
+        client.create_bucket.assert_called_once()
+        with self.assertRaises(RuntimeError):
+            self.ctx['bootstrap_bucket'](self.live)

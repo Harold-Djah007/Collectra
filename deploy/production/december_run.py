@@ -146,6 +146,40 @@ def backup(name):
     return run('sudo', '-n', 'cat', BACKUP+name)
 
 
+def check_previous_failure(lines):
+    matches = re.findall(r'An error occurred \(([A-Za-z0-9.]+)\) when calling the ([A-Za-z]+) operation', lines)
+    require(matches)
+    error, action = matches[-1]
+    print('Previous storage error', action, error, flush=True)
+    require(action == 'CreateBucket' and error in ('BucketAlreadyOwnedByYou', 'BucketAlreadyExists'))
+
+
+INIT_BUCKET = """
+import os
+import boto3
+url = os.environ['MINIO_URL']
+if url != 'http://127.0.0.1:9980/' or os.environ['MINIO_ROOT_USER'] != 'rehearsal':
+    raise RuntimeError('unexpected sandbox storage')
+client = boto3.client('s3', endpoint_url=url, aws_access_key_id='rehearsal',
+                      aws_secret_access_key=os.environ['MINIO_ROOT_PASSWORD'])
+if client.list_buckets()['Buckets']:
+    raise RuntimeError('expected empty sandbox')
+client.create_bucket(Bucket='blobdb')
+client.head_bucket(Bucket='blobdb')
+if client.list_objects_v2(Bucket='blobdb', MaxKeys=1)['KeyCount'] != 0:
+    raise RuntimeError('expected empty bucket')
+"""
+
+
+def bootstrap_bucket(web):
+    require(web in CREATED and docker('inspect', '--format',
+            '{{index .Config.Labels "safisana.rehearsal"}}', web) == TAG)
+    require(docker('exec', web, 'sh', '-c', 'ls /sys/class/net') == 'lo')
+    step('initialize empty sandbox BlobDB once')
+    docker('exec', '-i', '-w', '/vendor', web, 'uv', 'run', '--no-sync', 'python', '-',
+           data=INIT_BUCKET.encode(), timeout=90)
+
+
 def setup():
     global images, production_volumes
     capacity()
@@ -198,6 +232,7 @@ def setup():
     web = start('web', 1664, .65, env, ['-ec','mkdir -p /sharedfiles/log /sharedfiles/restore /sharedfiles/temp; exec sleep infinity'],
                 ['--user','root','--entrypoint','sh'])
     require(docker('exec',web,'sh','-c','ls /sys/class/net') == 'lo')
+    bootstrap_bucket(web)
     def manage(*args):
         docker('exec','-w','/vendor',web,'uv','run','--no-sync','python','manage.py',*args, timeout=3600)
     for command in ('sync_couch_views','create_kafka_topics'):
@@ -327,6 +362,9 @@ def main():
     os.umask(0o077)
     require(sys.argv[1:] in ([], ['--apply-after-pass']))
     require(os.uname().nodename == 'collectra-prod-vm' and os.getuid() != 0)
+    step('check previous sandbox storage failure')
+    check_previous_failure(Path('safi-test-619dd5306003.log').read_text(errors='replace'))
+    step('snapshot validation')
     root = Path('snapshot')
     lock = os.open(root, os.O_DIRECTORY | os.O_RDONLY)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
