@@ -62,3 +62,5 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - December 31 UTC, draft #36 efba9f0c. Read-only capture passed 41 local tests. Secure the temporary key and run the private capture and comparison in DEVELOPMENT_HANDOVER.md. Live records, target states, case checks and recovery rehearsal remain pending.
 
 - December 31 UTC • #36 2a8fb2f3 proxy handling tested. Verify authenticated capture and target comparison before any import.
+
+- #36 66e58755 date filter regression tested. Confirm live retrieval and restrict import to verified missing submissions.
