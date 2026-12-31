@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • 22:27 UTC reporting reconciliation
+
+- [x] Read-only Power BI viewing-mode DAX matched 112 distinct HQ IDs across five relevant model tables by received_on. The other 44 belong to one site-specific bagging form and did not match any ID in the full bagging table. Visible model refresh predated the migration. This establishes partial historical coverage only. No refresh or configuration change.
+- [ ] Azure portal Entra database connection denied. Verify site scope and export mapping with the authorized reporting owner, then use existing permitted SQL access to reconcile before any backfill. Verify a Collectra-origin receipt separately. Do not reimport HQ data.
+- Documentation only on codex/safisana-launch-runbooks PR #36, baseline 1c83809a. All six baseline CI checks passed.
+
 ## December 31 • 22:19 UTC case reconciliation
 
 - [x] Read-only comparison of 53 unique source cases traced from matched form links and 53 corresponding HQ details. All case IDs, owner group IDs, last submitter account references, statuses, displayed closure and modified dates matched. Nine open and 44 closed. No dedicated site fields visible. Four last submitter profiles had no selected source location and populated destination locations. Current assignments cannot establish historical site attribution.
