@@ -1,5 +1,10 @@
 # Collectra launch tasks
 
+## December 31 • 17:50:39 UTC
+
+- [x] Diagnose isolated worker lookup failure on CouchDB port 5984. Add sandbox health probes at `b4ce0e2e` on `codex/safisana-launch-runbooks`, PR #36. 54 local tests passed.
+- [ ] Check Docker exit events and kernel memory evidence before retry. No production writes from this run.
+
 ## December 31 • batch through 15:23 UTC
 
 - [x] Publish conditional HQ rehearsal/import runner on `codex/safisana-launch-runbooks` at `ff941dea`. 53 local tests passed.

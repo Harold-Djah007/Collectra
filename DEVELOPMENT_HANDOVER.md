@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • 17:50:39 UTC operator stop
+
+On draft PR #36, branch `codex/safisana-launch-runbooks`, the first VM rehearsal passed historical XML verification but failed in isolated worker lookup with connection refused on CouchDB port 5984. No live import started. Cause unknown. Implementation `b4ce0e2e` adds sandbox HQ probes after restore stages and exit/OOM diagnostics before cleanup. 54 local tests passed. Previous PR head passed six checks. Revised runner untested on VM.
+
+Next inspect sandbox Docker events and kernel OOM evidence for the failed window. Address confirmed cause before rerunning the gated process. Preserve the snapshot, worker checks and live isolation.
+
 ## December 31 • conditional migration runner
 
 Branch `codex/safisana-launch-runbooks`, draft PR #36, implementation `ff941dea`. Operator confirmed backup checksums and PostgreSQL-only restore. The fixed snapshot through 15:23 UTC has 156 missing forms, five matched workers and 53 referenced cases. No location was inferred. No live write confirmed. All 53 local production deployment tests passed, including failure gates. Local PostgreSQL container smoke test passed. Full HQ replay remains untested on the VM.
