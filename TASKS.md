@@ -58,3 +58,5 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [ ] Compare effective email settings to the approved configuration and identify the sources of any unwanted alerts. Keep mail delivery and settings unchanged during verification.
 - [ ] Record the latest successful backup and scheduler status, existing off-host protection, and a full logical and BlobDB recovery rehearsal using the approved archive pair on an existing isolated recovery stack.
 - [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
+
+- December 31 UTC, draft #36 efba9f0c. Read-only capture passed 41 local tests. Secure the temporary key and run the private capture and comparison in DEVELOPMENT_HANDOVER.md. Live records, target states, case checks and recovery rehearsal remain pending.
