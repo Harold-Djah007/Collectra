@@ -60,3 +60,5 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - [ ] Recover the previous CommCare manifest or UTC watermark, rehearse reconciliation, and obtain final device sync confirmations and write authorization.
 
 - December 31 UTC, draft #36 efba9f0c. Read-only capture passed 41 local tests. Secure the temporary key and run the private capture and comparison in DEVELOPMENT_HANDOVER.md. Live records, target states, case checks and recovery rehearsal remain pending.
+
+- December 31 UTC • #36 2a8fb2f3 proxy handling tested. Verify authenticated capture and target comparison before any import.
