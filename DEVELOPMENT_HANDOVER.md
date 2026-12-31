@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • 18:38:29 UTC R3 stop
+
+- [x] CouchDB survived. Sandbox BlobDB failed on bucket creation before any live import. Error code unconfirmed. Prior PR head passed six CI checks.
+- [x] PR #36 branch `codex/safisana-launch-runbooks` implementation `06a22d9b` checks the previous local log and initializes an empty loopback-only MinIO bucket before parallel workers. 59 local tests passed including simulated collision and refusal paths. VM replay pending.
+- [ ] Start pinned R4 once. It requires a recognized CreateBucket collision, otherwise stop and investigate the reported code. Confirm LIVE VERIFIED 156 before signoff. Reconcile later arrivals separately.
+
 ## December 31 • 17:59:29 UTC second stop
 
 - [x] R2 confirmed sandbox CouchDB OOM exit 137 at 1024 MiB before BlobDB or live writes. No import from either run. Prior PR head passed six checks.
