@@ -68,3 +68,5 @@ CommCare remains the official platform through the approved **December 31, 2026 
 - 15:23 UTC December 31 • 156 live source XMLs verified. Pending encrypted retention, target all-state inventory, case dependencies, recovery and missing-only replay. Zero imported.
 
 - December 31 UTC, draft #36 codex/safisana-launch-runbooks c18b71ac. Operator reported successful 15:36 UTC backup with three checksum passes. November importer checks 165 entries. Preserve it. New safisana_preflight.py reads a digest-pinned snapshot and checks partitioned HQ records. 43 local tests passed, source parser verified 156 forms and 53 cases. Hosted checks pending. Next run on VM with private snapshot and independently retained digest. Review counts, states, timestamps, case chronology, side effects and isolated recovery before any writes.
+
+- December 31 16:00 UTC • Operator confirmed 156 missing on live preflight c18b71ac, zero conflicts. Pending isolated restore/replay, metadata and case checks, missing-only import and late sync.
