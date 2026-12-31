@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • 22:12 UTC live HQ reconciliation
+
+- [x] Read-only Submission History on both platforms, all application pages, Submission Time UTC. From Nov 30 12:00 through Dec 31 15:23, all 156 distinct source form IDs were visible exactly once in Collectra with identical displayed seconds and worker labels. Eleven form labels differed only by Bagging capitalization. Full calendar range included 180 source and 190 target rows. All 180 source IDs matched. Ten target-only IDs are outside the source set. Do not replay the batch.
+- [ ] Confirm R4 service outcome, byte-level XML and 53 case checks from private operator evidence. Recheck final device sync, separate off-host backup and reporting. Dashboard results do not establish those outcomes.
+- Documentation only on codex/safisana-launch-runbooks PR #36, baseline d12905e9. Four CI checks passed, HQ Python quality and production assets pending at inspection.
+
 ## December 31 • 22:09 UTC source check
 
 - [x] Read-only HQ Submission History by Submission Time for December 31 UTC returned zero. Raw Forms across six categories showed December 29 latest. No new transfer needed at check time. Branch `codex/safisana-launch-runbooks`, PR #36, baseline `9a12c29e`, five CI checks passed, HQ Python quality pending. Documentation only.
