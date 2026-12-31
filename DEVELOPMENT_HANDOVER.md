@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • 17:59:29 UTC second stop
+
+- [x] R2 confirmed sandbox CouchDB OOM exit 137 at 1024 MiB before BlobDB or live writes. No import from either run. Prior PR head passed six checks.
+- [x] PR #36 branch `codex/safisana-launch-runbooks` implementation `0c06d02f` limits the disposable CouchDB to on-demand indexing and logs memory. 57 local tests passed. Background indexing is a hypothesis. VM validation pending.
+- [ ] Run pinned R3 once as collectra-december-156-r3 with --apply-after-pass. Check four memory samples and replay. If stopped, inspect phase before retrying. Require LIVE VERIFIED 156 then reconcile later arrivals and reporting.
+
 ## December 31 • rehearsal retry prepared
 
 - [x] Operator kernel evidence at 17:07:08 UTC confirms a container memory kill of beam.smp, consistent with the later sandbox CouchDB refusal. First run stopped before live writes.
