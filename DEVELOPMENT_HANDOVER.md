@@ -1,5 +1,11 @@
 # Collectra development handover
 
+## December 31 • rehearsal retry prepared
+
+- [x] Operator kernel evidence at 17:07:08 UTC confirms a container memory kill of beam.smp, consistent with the later sandbox CouchDB refusal. First run stopped before live writes.
+- [x] Branch `codex/safisana-launch-runbooks`, PR #36, implementation `efd28b9c`. Sandbox CouchDB limit 1024 MiB, 7 GiB host availability gate, one minute of post-load probes and longer isolated restore timeout. 56 local tests passed. Prior head CI had two passing and four pending checks at inspection.
+- [ ] Run pinned retry once under collectra-december-156-r2 with --apply-after-pass on the existing VM. Verify sandbox survival and LIVE VERIFIED 156 before declaring success. No VM retry evidence yet. Reconcile later arrivals separately.
+
 ## December 31 • 17:50:39 UTC operator stop
 
 On draft PR #36, branch `codex/safisana-launch-runbooks`, the first VM rehearsal passed historical XML verification but failed in isolated worker lookup with connection refused on CouchDB port 5984. No live import started. Cause unknown. Implementation `b4ce0e2e` adds sandbox HQ probes after restore stages and exit/OOM diagnostics before cleanup. 54 local tests passed. Previous PR head passed six checks. Revised runner untested on VM.
