@@ -1,4 +1,13 @@
 # Collectra development handover
+## 2027-01-01 • 00:03 UTC reporting scope
+
+Branch `codex/safisana-launch-runbooks`, draft #36, reviewed baseline `8b751769` (six checks passed).
+
+- [x] Inspected all five DirectQuery partitions read-only. Scheduled refresh time cannot establish row freshness. No site filter appeared in the bagging Power Query steps.
+- [x] Visible matches by original ID (112/156). Waste Intake → dbo.waste_intake 43/43, compost_tracking → dbo.compost_tracking 42/42, compost_turning → dbo.compost_turning 15/15, compost_registration → dbo.cc_compost_registration 1/1, compost_bagged → dbo.compost_bagging 11/55.
+- [x] Checked all 1,357 distinct visible bagging IDs. Factory matched 11/11 and Oti 0/44 in the batch. Earlier control from Nov 1 00:00 to before Nov 30 12:00 UTC 2026 matched Factory 6/6 and Oti 0/72. The pattern predates migration. No production or model changes.
+- [ ] Next, confirm intended site coverage with the report owner. Have an authorized reader compare the same cohorts in dbo.compost_bagging and inspect object filters, model security and export workbook scope. Direct SQL coverage and source attribution remain unverified. Keep the model unchanged.
+- [ ] Trace a new Collectra-only ID from HQ through SQL to the report before declaring the feed operational.
 
 ## December 31 • 22:27 UTC reporting reconciliation
 
